@@ -191,7 +191,8 @@ const mobileViews = {
 };
 
 const V = {
-    assistant: assistantView,
+    assistant: () => typeof assistantView === 'function' ? assistantView()
+        : '<p role="alert" lang="ms">Pembantu AI tidak dapat dimuatkan. Muat semula halaman untuk cuba lagi.</p>',
     transactions: transactionsView,
     income: () => treasuryList(false),
     expenses: () => treasuryList(true),
@@ -307,10 +308,11 @@ function render() {
     }
     $('#crumb').textContent = document.querySelector(`#nav [data-nav="${navPage}"]`)?.dataset.label ?? 'Overview';
     const view = mobile && Object.hasOwn(mobileViews, v) ? mobileViews[v] : V[v];
-    if (v !== 'assistant' || !closeAssistant) {
-        closeAssistant?.();
+    const assistantOpen = typeof closeAssistant === 'function';
+    if (v !== 'assistant' || !assistantOpen) {
+        if (assistantOpen) closeAssistant();
         $('#view').innerHTML = view();
-        if (v === 'assistant') mountAssistant();
+        if (v === 'assistant' && typeof mountAssistant === 'function') mountAssistant();
     }
     $('.site-credit').classList.toggle('no-print', v !== 'reports');
     chart();

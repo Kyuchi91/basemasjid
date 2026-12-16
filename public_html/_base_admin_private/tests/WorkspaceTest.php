@@ -13,6 +13,24 @@ final class WorkspaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_dashboard_assets_can_be_served_by_the_hostinger_rules(): void
+    {
+        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'assets@example.com',
+            'password' => Hash::make('Local test password')]));
+        $html = $this->get('/admin')->assertOk()->getContent();
+        preg_match_all('~(?:src|href)="(/workspace/[^"?]+)~', $html, $assets);
+        $this->assertContains('/workspace/assistant.js', $assets[1]);
+        $this->assertContains('/workspace/assistant.css', $assets[1]);
+
+        $webRoot = dirname(base_path());
+        preg_match_all('~^RewriteRule (\^workspace/\S+) - \[L\]$~m', file_get_contents($webRoot.'/.htaccess'), $rules);
+        foreach ($assets[1] as $path) {
+            $this->assertFileExists($webRoot.$path);
+            $allowed = array_filter($rules[1], fn ($rule) => preg_match('~'.$rule.'~', ltrim($path, '/')));
+            $this->assertNotEmpty($allowed, $path.' must be served as a static asset.');
+        }
+    }
+
     public function test_workspace_writes_through_to_the_ledger(): void
     {
         $path = '/admin/workspace/';
