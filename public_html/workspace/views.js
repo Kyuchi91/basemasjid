@@ -172,7 +172,6 @@ function workspaceLauncher() {
         ['Monthly statement', 'statement', MONTHLY_STATEMENT_URL],
         ['Friday collection statement', 'coins', FRIDAY_STATEMENT_URL],
         ['Reports', 'reports', '#reports'],
-        ['AI assistant', 'reports', '#assistant'],
         ['Settings', 'settings', '#preferences'],
     ];
     return `<div class="launcher-heading"><h1>Main menu</h1></div>
@@ -191,8 +190,6 @@ const mobileViews = {
 };
 
 const V = {
-    assistant: () => typeof assistantView === 'function' ? assistantView()
-        : '<p role="alert" lang="ms">Pembantu AI tidak dapat dimuatkan. Muat semula halaman untuk cuba lagi.</p>',
     transactions: transactionsView,
     income: () => treasuryList(false),
     expenses: () => treasuryList(true),
@@ -308,12 +305,7 @@ function render() {
     }
     $('#crumb').textContent = document.querySelector(`#nav [data-nav="${navPage}"]`)?.dataset.label ?? 'Overview';
     const view = mobile && Object.hasOwn(mobileViews, v) ? mobileViews[v] : V[v];
-    const assistantOpen = typeof closeAssistant === 'function';
-    if (v !== 'assistant' || !assistantOpen) {
-        if (assistantOpen) closeAssistant();
-        $('#view').innerHTML = view();
-        if (v === 'assistant' && typeof mountAssistant === 'function') mountAssistant();
-    }
+    $('#view').innerHTML = view();
     $('.site-credit').classList.toggle('no-print', v !== 'reports');
     chart();
     if (v === 'reports') loadReport();

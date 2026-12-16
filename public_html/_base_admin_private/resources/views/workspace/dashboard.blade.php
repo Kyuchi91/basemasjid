@@ -66,6 +66,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H4zM8 20h8m-4-4v4"/></svg>
         <span>Full view</span>
       </a>
+      @include('workspace.assistant-button')
     </header>
     <a id="mobile-menu-link" class="mobile-menu-link no-print" href="#launcher" hidden><span aria-hidden="true">←</span> <span>Main menu</span></a>
     @endif
@@ -77,6 +78,9 @@
       <div class="seg lang" role="group" aria-label="Language"><button data-l="en">EN</button><button data-l="ms">BM</button></div>
       @unless ($mobile)<a class="workspace-switch" href="{{ route('home.mobile', ['layout' => 'mobile']) }}">Mobile view</a>@endunless
       <button class="ico" id="bell" aria-label="Notifications"><img data-i="notification" alt="" style="width:22px;vertical-align:middle"></button>
+      @unless ($mobile)
+      @include('workspace.assistant-button')
+      @endunless
     </div>
     <div id="view"><p class="workspace-loading" role="status">Loading the workspace…</p></div>
     @if ($mobile)

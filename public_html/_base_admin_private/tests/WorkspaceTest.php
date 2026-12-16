@@ -31,6 +31,21 @@ final class WorkspaceTest extends TestCase
         }
     }
 
+    public function test_assistant_uses_a_header_button_and_dialog_in_both_workspace_layouts(): void
+    {
+        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'dialog@example.com',
+            'password' => Hash::make('Local test password')]));
+
+        foreach (['/admin', '/admin/mobile'] as $path) {
+            $html = $this->get($path)->assertOk()
+                ->assertSee('aria-controls="assistant-dialog"', false)
+                ->assertSee('<dialog id="assistant-dialog"', false)
+                ->assertDontSee('data-nav="assistant"', false)
+                ->getContent();
+            $this->assertSame(1, substr_count($html, 'data-assistant-open'));
+        }
+    }
+
     public function test_workspace_writes_through_to_the_ledger(): void
     {
         $path = '/admin/workspace/';

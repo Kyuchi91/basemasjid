@@ -1,55 +1,34 @@
-/* One independent reporting request per turn. Chat and recordings live only in the open view. */
-
-let closeAssistant;
-
-function assistantView() {
-    return $('#assistant-template').innerHTML;
-}
+/* Report chat lives in the dashboard popup for the current page. */
 
 function mountAssistant() {
-    const view = $('.assistant');
-    const form = view.querySelector('form');
+    const dialog = $('#assistant-dialog');
+    const triggers = document.querySelectorAll('[data-assistant-open]');
+    const form = dialog.querySelector('form');
     const input = form.elements.message;
-    const log = view.querySelector('.assistant-log');
+    const log = dialog.querySelector('.assistant-log');
     const status = form.querySelector('.assistant-status');
     const voice = form.querySelector('[data-voice]');
+    const voiceLabel = voice.querySelector('span');
     const send = form.querySelector('[data-assistant-send]');
-    const remove = form.querySelector('[data-voice-remove]');
-    const attachment = form.querySelector('.assistant-attachment');
-    const audio = attachment.querySelector('audio');
-    const suggestions = [...view.querySelectorAll('[data-prompt]')];
+    const cancel = form.querySelector('[data-voice-cancel]');
+    const suggestions = dialog.querySelectorAll('[data-prompt]');
     const maxAudioBytes = 1024 * 1024;
-    let pending = null;
-    let requestingMic = false;
-    let recorder = null;
-    let recording = null;
-    let previewUrl = null;
-    let timer;
+    let pending = false;
+    let capture = null;
 
     function updateControls() {
-        const recordingNow = recorder !== null;
-        input.disabled = Boolean(pending || recording || recordingNow || requestingMic);
-        send.disabled = Boolean(pending || recordingNow || requestingMic || (!recording && !input.value.trim()));
-        voice.disabled = Boolean(pending || requestingMic || recording);
-        remove.disabled = Boolean(pending);
-        voice.textContent = recordingNow ? 'Henti rakam' : 'Rakam suara';
+        const recording = Boolean(capture?.recorder);
+        input.disabled = Boolean(pending || capture);
+        send.disabled = input.disabled || !input.value.trim();
+        voice.disabled = pending || Boolean(capture && !recording);
+        voice.toggleAttribute('data-recording', recording);
+        voiceLabel.textContent = recording ? 'Henti & hantar' : 'Rakam suara';
+        cancel.hidden = capture === null;
         for (const button of suggestions) button.disabled = input.disabled;
     }
 
     function showStatus(message) {
         status.textContent = message;
-    }
-
-    function removeRecording() {
-        recording = null;
-        if (previewUrl) {
-            audio.removeAttribute('src');
-            audio.load();
-            URL.revokeObjectURL(previewUrl);
-            previewUrl = null;
-        }
-        attachment.hidden = true;
-        updateControls();
     }
 
     function addTurn(who, text) {
@@ -89,79 +68,131 @@ function mountAssistant() {
         log.scrollTop = log.scrollHeight;
     }
 
-    function releaseMic(stream) {
-        stream.getTracks().forEach(track => track.stop());
-        clearTimeout(timer);
+    function releaseMic(session) {
+        clearTimeout(session.timeout);
+        clearInterval(session.meter);
+        session.stream?.getTracks().forEach(track => track.stop());
+        const context = session.context;
+        session.context = null;
+        if (context && context.state !== 'closed') context.close().catch(() => {});
+    }
+
+    function cancelCapture() {
+        if (!capture) return;
+        const session = capture;
+        capture = null;
+        if (session.recorder?.state === 'recording') session.recorder.stop();
+        releaseMic(session);
+        showStatus('');
+        updateControls();
+    }
+
+    function watchVoicePause(session) {
+        const context = session.context;
+        if (!context) return;
+        try {
+            const meter = context.createAnalyser();
+            meter.fftSize = 1024;
+            context.createMediaStreamSource(session.stream).connect(meter);
+            const samples = new Float32Array(meter.fftSize);
+            let lastSpeech = 0;
+            let voicedSamples = 0;
+            session.meter = setInterval(() => {
+                if (context.state !== 'running' || session.recorder.state !== 'recording') return;
+                meter.getFloatTimeDomainData(samples);
+                const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+                const now = performance.now();
+                if (rms > 0.012) {
+                    voicedSamples++;
+                    if (voicedSamples >= 2) lastSpeech = now;
+                } else {
+                    voicedSamples = 0;
+                    if (lastSpeech && now - lastSpeech >= 1700) session.recorder.stop();
+                }
+            }, 80);
+        } catch {
+            // Recording can still be sent with the stop button if the audio meter is unavailable.
+        }
     }
 
     async function startRecording() {
-        const supported = navigator.mediaDevices?.getUserMedia && window.MediaRecorder;
         const formats = [
             ['audio/webm;codecs=opus', 'webm'], ['audio/mp4', 'm4a'], ['audio/ogg;codecs=opus', 'ogg'],
         ];
-        const format = supported && formats.find(([mime]) => MediaRecorder.isTypeSupported(mime));
+        const format = navigator.mediaDevices?.getUserMedia && window.MediaRecorder
+            && formats.find(([mime]) => MediaRecorder.isTypeSupported(mime));
         if (!format) {
             showStatus('Rakaman suara tidak disokong dalam pelayar ini. Anda masih boleh menaip.');
             return;
         }
-        let stream;
-        requestingMic = true;
+
+        const session = {};
+        capture = session;
         showStatus('Menunggu kebenaran mikrofon…');
         updateControls();
         try {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            if (!view.isConnected) {
-                releaseMic(stream);
+            const AudioMeter = window.AudioContext || window.webkitAudioContext;
+            if (AudioMeter) {
+                try {
+                    session.context = new AudioMeter();
+                    session.context.resume().catch(() => {});
+                } catch {
+                    // Manual stop still sends the recording if the audio meter cannot start.
+                }
+            }
+
+            session.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (capture !== session || !dialog.open) {
+                releaseMic(session);
                 return;
             }
+
             const [mimeType, extension] = format;
-            const session = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
+            const recorder = new MediaRecorder(session.stream, { mimeType, audioBitsPerSecond: 64000 });
             const chunks = [];
             let failed = false;
-            session.addEventListener('dataavailable', event => {
+            recorder.addEventListener('dataavailable', event => {
                 if (event.data.size) chunks.push(event.data);
             });
-            session.addEventListener('error', () => { failed = true; });
-            session.addEventListener('stop', () => {
-                releaseMic(stream);
-                recorder = null;
-                if (!view.isConnected) return;
-                const blob = new Blob(chunks, { type: mimeType });
-                if (failed || blob.size === 0 || blob.size > maxAudioBytes) {
+            recorder.addEventListener('error', () => { failed = true; });
+            recorder.addEventListener('stop', () => {
+                releaseMic(session);
+                if (capture !== session) return;
+                capture = null;
+                updateControls();
+                if (!dialog.open) return;
+                const attempt = new File(chunks, 'permintaan.' + extension, { type: mimeType });
+                if (failed || attempt.size === 0 || attempt.size > maxAudioBytes) {
                     showStatus('Rakaman tidak dapat digunakan. Sila rakam semula.');
                 } else {
-                    recording = new File([blob], 'permintaan.' + extension, { type: mimeType });
-                    previewUrl = URL.createObjectURL(blob);
-                    audio.src = previewUrl;
-                    attachment.hidden = false;
-                    showStatus('Rakaman sedia dihantar.');
+                    sendRequest(attempt);
                 }
-                updateControls();
             });
-            session.start();
-            recorder = session;
-            timer = setTimeout(() => {
-                if (session.state === 'recording') session.stop();
+            recorder.start();
+            session.recorder = recorder;
+            watchVoicePause(session);
+            session.timeout = setTimeout(() => {
+                if (recorder.state === 'recording') recorder.stop();
             }, 30000);
-            showStatus('Sedang merakam. Had 30 saat.');
+            showStatus('Sedang mendengar… Rakaman dihantar selepas anda berhenti bercakap.');
+            updateControls();
         } catch {
-            if (stream) releaseMic(stream);
+            releaseMic(session);
+            if (capture !== session) return;
+            capture = null;
             showStatus('Mikrofon tidak dapat digunakan. Semak kebenaran pelayar atau taip permintaan anda.');
-        } finally {
-            requestingMic = false;
             updateControls();
         }
     }
 
-    form.addEventListener('submit', async event => {
-        event.preventDefault();
-        if (send.disabled) return;
+    async function sendRequest(recording) {
         const text = input.value.trim();
+        if (pending || (!recording && !text)) return;
         const request = new FormData();
         if (recording) request.set('audio', recording);
         else request.set('message', text);
         const userTurn = addTurn('user', recording ? 'Rakaman suara' : text);
-        pending = new AbortController();
+        pending = true;
         updateControls();
         showStatus('Menyemak permintaan…');
         try {
@@ -169,7 +200,6 @@ function mountAssistant() {
                 method: 'POST',
                 headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
                 body: request,
-                signal: pending.signal,
                 cache: 'no-store',
             });
             if (response.status === 401 || response.status === 419) {
@@ -180,32 +210,25 @@ function mountAssistant() {
             if (!response.ok) throw new Error(result.message || 'Permintaan gagal. Sila cuba lagi.');
             if (result.transcript) userTurn.querySelector('p').textContent = result.transcript;
             addDocuments(addTurn('assistant', result.message), result.documents ?? []);
-            if (recording) removeRecording();
-            else input.value = '';
+            if (!recording) input.value = '';
         } catch (error) {
-            if (error.name !== 'AbortError') {
-                addTurn('assistant', error instanceof TypeError ? 'Sambungan terputus. Sila cuba lagi.' : error.message);
-            }
+            addTurn('assistant', error instanceof TypeError ? 'Sambungan terputus. Sila cuba lagi.' : error.message);
         } finally {
-            pending = null;
+            pending = false;
             showStatus('');
             updateControls();
         }
-    });
+    }
 
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!send.disabled) sendRequest();
+    });
     voice.addEventListener('click', () => {
-        if (recorder) {
-            if (recorder.state === 'recording') recorder.stop();
-        } else {
-            startRecording();
-        }
+        if (!capture) startRecording();
+        else if (capture.recorder?.state === 'recording') capture.recorder.stop();
     });
-    remove.addEventListener('click', () => {
-        if (pending) return;
-        removeRecording();
-        showStatus('');
-        input.focus();
-    });
+    cancel.addEventListener('click', cancelCapture);
     input.addEventListener('input', updateControls);
     input.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -220,14 +243,32 @@ function mountAssistant() {
             input.focus();
         });
     }
+
+    function openAssistant() {
+        if (!dialog.open) dialog.showModal();
+        log.scrollTop = log.scrollHeight;
+    }
+
+    function openLegacyLink() {
+        if (location.hash === '#assistant') openAssistant();
+    }
+
+    dialog.querySelector('[data-assistant-close]').addEventListener('click', () => {
+        cancelCapture();
+        dialog.close();
+    });
+    dialog.addEventListener('cancel', cancelCapture);
+    dialog.addEventListener('close', () => {
+        if (!dialog.open) cancelCapture();
+    });
+    window.addEventListener('pagehide', cancelCapture);
+    for (const trigger of triggers) {
+        trigger.addEventListener('click', openAssistant);
+        trigger.disabled = false;
+    }
+    window.addEventListener('hashchange', openLegacyLink);
+    openLegacyLink();
     updateControls();
-    closeAssistant = () => {
-        pending?.abort();
-        if (recorder) {
-            if (recorder.state === 'recording') recorder.stop();
-            releaseMic(recorder.stream);
-        }
-        removeRecording();
-        closeAssistant = null;
-    };
 }
+
+mountAssistant();
