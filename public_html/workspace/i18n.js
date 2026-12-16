@@ -35,14 +35,14 @@ function tr(root) {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let n;
     while (n = w.nextNode()) {
-        if (!n.data.trim())
+        if (!n.data.trim() || n.parentElement?.closest('.assistant'))
             continue;
         n._o ??= n.data;
         const v = t(n._o);
         if (n.data !== v)
             n.data = v;
     }
-    root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(e => ['placeholder', 'aria-label', 'title'].forEach(a => { if (e.hasAttribute(a)) {
+    root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(e => ['placeholder', 'aria-label', 'title'].forEach(a => { if (e.hasAttribute(a) && !e.closest('.assistant')) {
         const o = (e._oa ??= {});
         o[a] ??= e.getAttribute(a);
         e.setAttribute(a, t(o[a]));
@@ -172,6 +172,7 @@ Object.assign(MS, {
     'Overview': 'Ringkasan',
     'Bank accounts': 'Akaun Bank',
     'AI connection': 'Sambungan AI',
+    'AI assistant': 'Pembantu AI',
     'Bank account': 'Akaun bank',
     'Bank transfer': 'Pindahan bank',
     'Additional receipt details (optional)': 'Butiran tambahan resit (pilihan)',

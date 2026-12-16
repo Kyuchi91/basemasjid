@@ -37,6 +37,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&family=Silkscreen:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/workspace/styles.css?v={{ config('app.asset_revision') }}-credit">
 <link rel="stylesheet" href="/workspace/document-output.css?v={{ config('app.asset_revision') }}">
+<link rel="stylesheet" href="/workspace/assistant.css?v={{ config('app.asset_revision') }}">
 </head>
 <body>
 <div class="app">
@@ -90,7 +91,8 @@
 </div>
 <dialog id="dlg"></dialog><dialog id="ddlg" class="wide"></dialog>
 <div id="toast" role="status"></div>
-@foreach (['config', 'utils', 'state', 'i18n', 'images', 'document-output', 'docs', 'forms', 'views', 'workspace', 'app'] as $script)
+@include('workspace.assistant')
+@foreach (['config', 'utils', 'state', 'i18n', 'images', 'document-output', 'docs', 'forms', 'assistant', 'views', 'workspace', 'app'] as $script)
 <script src="/workspace/{{ $script }}.js?v={{ config('app.asset_revision') }}"></script>
 @endforeach
 </body>

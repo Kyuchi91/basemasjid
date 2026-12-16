@@ -172,6 +172,7 @@ function workspaceLauncher() {
         ['Monthly statement', 'statement', MONTHLY_STATEMENT_URL],
         ['Friday collection statement', 'coins', FRIDAY_STATEMENT_URL],
         ['Reports', 'reports', '#reports'],
+        ['AI assistant', 'reports', '#assistant'],
         ['Settings', 'settings', '#preferences'],
     ];
     return `<div class="launcher-heading"><h1>Main menu</h1></div>
@@ -190,6 +191,7 @@ const mobileViews = {
 };
 
 const V = {
+    assistant: assistantView,
     transactions: transactionsView,
     income: () => treasuryList(false),
     expenses: () => treasuryList(true),
@@ -305,7 +307,11 @@ function render() {
     }
     $('#crumb').textContent = document.querySelector(`#nav [data-nav="${navPage}"]`)?.dataset.label ?? 'Overview';
     const view = mobile && Object.hasOwn(mobileViews, v) ? mobileViews[v] : V[v];
-    $('#view').innerHTML = view();
+    if (v !== 'assistant' || !closeAssistant) {
+        closeAssistant?.();
+        $('#view').innerHTML = view();
+        if (v === 'assistant') mountAssistant();
+    }
     $('.site-credit').classList.toggle('no-print', v !== 'reports');
     chart();
     if (v === 'reports') loadReport();

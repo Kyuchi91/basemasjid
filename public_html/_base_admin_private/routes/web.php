@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\FirstAdminController;
+use App\Http\Controllers\ReportAssistantController;
 use App\Http\Controllers\SessionController;
 use App\Http\Middleware\RequireAccountRole;
 use App\Http\Controllers\WorkspaceController;
@@ -53,6 +54,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/reports/income-statement', [AccountingController::class, 'incomeStatement'])->name('reports.income-statement');
         Route::get('/reports/expense-statement', [AccountingController::class, 'expenseStatement'])->name('reports.expense-statement');
         Route::get('/reports/friday-collections', [AccountingController::class, 'fridayStatement'])->name('reports.friday-statement');
+        Route::post('/assistant', ReportAssistantController::class)->middleware('throttle:10,1')->name('assistant.ask');
         Route::get('/transactions', [AccountingController::class, 'transactions'])->name('transactions');
         Route::get('/settings', [AccountingController::class, 'settings'])->name('settings');
         Route::post('/settings', [AccountingController::class, 'saveSettings'])->name('settings.save');

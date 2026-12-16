@@ -132,6 +132,13 @@ async function saveSettings() {
     }
 }
 
+function selectLinkedAnnualReport() {
+    const [view, query] = location.hash.slice(1).split('?');
+    if (view !== 'reports' || !query) return;
+    const year = new URLSearchParams(query).get('year') ?? '';
+    if (/^(?!0000)[0-9]{4}$/.test(year)) S.rp = { k: 'y', v: year };
+}
+
 function reportBounds() {
     const p = S.rp;
     if (p.k === 'd') return [p.v, p.v];
@@ -154,7 +161,7 @@ async function loadReport() {
     } finally {
         if (reportLoading === key) reportLoading = null;
     }
-    if (location.hash === '#reports') render();
+    if (location.hash.slice(1).split('?')[0] === 'reports') render();
 }
 
 

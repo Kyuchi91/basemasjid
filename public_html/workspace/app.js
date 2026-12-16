@@ -366,6 +366,7 @@ $('#scrim').onclick = () => $('#side').classList.remove('open');
 $('#bell').onclick = () => { if (workspaceReady) showNotifications(); };
 
 window.addEventListener('hashchange', () => {
+    selectLinkedAnnualReport();
     render();
     if (document.documentElement.dataset.workspaceView === 'mobile') window.scrollTo(0, 0);
 });
@@ -375,6 +376,7 @@ async function startWorkspace() {
     $('#view').innerHTML = `<p class="workspace-loading" role="status">${t('Loading the workspace…')}</p>`;
     try {
         await loadWorkspace(true);
+        selectLinkedAnnualReport();
         workspaceReady = true;
         render();
     } catch (error) {

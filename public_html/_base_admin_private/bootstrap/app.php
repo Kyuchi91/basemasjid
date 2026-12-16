@@ -15,6 +15,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('home'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['gemini_api_key']);
+        $exceptions->dontFlash(['gemini_api_key', 'message']);
     })
     ->create();

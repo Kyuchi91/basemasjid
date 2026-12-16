@@ -4,6 +4,7 @@ namespace App\Domain;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -11,6 +12,8 @@ use Illuminate\Support\Facades\Http;
 final class GeminiConnection
 {
     private const KEY = 'gemini_api_key';
+
+    private const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
     public function configured(): bool
     {
@@ -37,12 +40,7 @@ final class GeminiConnection
                 return [false, 'Simpan kunci API Gemini dahulu.'];
             }
 
-            $response = Http::acceptJson()
-                ->withHeaders(['x-goog-api-key' => $key])
-                ->withoutRedirecting()
-                ->connectTimeout(4)
-                ->timeout(10)
-                ->get('https://generativelanguage.googleapis.com/v1beta/models', ['pageSize' => 1]);
+            $response = $this->client($key, 10)->get(self::MODELS_URL, ['pageSize' => 1]);
         } catch (DecryptException) {
             return [false, 'Kunci API yang disimpan tidak dapat dibaca. Sila simpan semula kunci API Gemini.'];
         } catch (ConnectionException) {
@@ -55,6 +53,57 @@ final class GeminiConnection
             $response->status() === 429 => [false, 'Had permintaan Gemini dicapai. Sila cuba lagi kemudian.'],
             default => [false, 'Sambungan Gemini gagal. Sila cuba lagi.'],
         };
+    }
+
+    public function generateJson(string $instruction, #[\SensitiveParameter] array $parts, array $schema): array
+    {
+        try {
+            $key = $this->apiKey();
+            if ($key === null) {
+                throw new GeminiRequestFailed('Simpan kunci API dahulu di Tetapan → Sambungan AI.', 503);
+            }
+
+            $response = $this->client($key, 22)->post(self::MODELS_URL.'/gemini-3.1-flash-lite:generateContent', [
+                'systemInstruction' => ['parts' => [['text' => $instruction]]],
+                'contents' => [['role' => 'user', 'parts' => $parts]],
+                'generationConfig' => [
+                    'responseMimeType' => 'application/json',
+                    'responseJsonSchema' => $schema,
+                    'maxOutputTokens' => 3072,
+                ],
+            ]);
+        } catch (DecryptException) {
+            throw new GeminiRequestFailed('Simpan semula kunci API di Tetapan → Sambungan AI.', 503);
+        } catch (ConnectionException) {
+            throw new GeminiRequestFailed('Pelayan tidak dapat menghubungi Gemini. Sila cuba lagi.', 503);
+        }
+
+        if (! $response->successful()) {
+            throw match ($response->status()) {
+                401, 403 => new GeminiRequestFailed('Gemini menolak akses. Semak kunci di Tetapan → Sambungan AI.', 503),
+                429 => new GeminiRequestFailed('Had permintaan Gemini dicapai. Sila cuba lagi kemudian.', 429),
+                default => new GeminiRequestFailed('Gemini tidak dapat memproses permintaan ini. Sila cuba lagi.', 502),
+            };
+        }
+
+        $text = collect($response->json('candidates.0.content.parts', []))
+            ->filter(fn ($part) => is_array($part) && ! ($part['thought'] ?? false) && is_string($part['text'] ?? null))
+            ->pluck('text')->implode('');
+        $result = json_decode($text, true);
+        if (! is_array($result) || $response->json('candidates.0.finishReason') !== 'STOP') {
+            throw new GeminiRequestFailed('Gemini tidak dapat membaca permintaan itu. Cuba berikan jenis laporan dan tempoh yang lengkap.', 422);
+        }
+
+        return $result;
+    }
+
+    private function client(#[\SensitiveParameter] string $key, int $timeout): PendingRequest
+    {
+        return Http::acceptJson()
+            ->withHeaders(['x-goog-api-key' => $key])
+            ->withoutRedirecting()
+            ->connectTimeout(4)
+            ->timeout($timeout);
     }
 
     private function apiKey(): ?string
