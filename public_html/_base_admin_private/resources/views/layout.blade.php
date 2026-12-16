@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="{{ $branding['theme'] ?? 'sakura' }}">
+<html lang="ms" data-theme="{{ $branding['theme'] ?? 'sakura' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,26 +19,13 @@
                 <img src="{{ data_get(json_decode($branding['workspace'] ?? '{}', true), 'logo') ?: asset('art/mosque.png') }}" alt="" width="48" height="48">
                 <b>{{ $branding['company'] }}</b>
             </a>
-            <nav aria-label="Main navigation">
-                @foreach ([
-                    ['home', 'home', 'Overview'],
-                    ['transactions', 'coins', 'Transaksi'],
-                    ['suppliers', 'customers', 'Suppliers'], ['journal', 'coins', 'Journal'],
-                    ['accounts', 'product-tag', 'Accounts'], ['reports', 'reports', 'Reports'],
-                    ['settings', 'settings', 'Settings'],
-                ] as [$route, $icon, $label])
-                    @php($current = request()->routeIs($route, $route.'.*'))
-                    <a href="{{ route($route) }}" @if ($current) aria-current="page" @endif>
-                        <img src="{{ asset('art/'.$icon.'.png') }}" alt="" width="24" height="24">{{ $label }}
-                    </a>
-                @endforeach
-            </nav>
+            @include('navigation')
         </aside>
         <main class="book-main">
             <header class="book-top">
                 <button class="btn alt book-menu" type="button" data-menu aria-expanded="false">Menu</button>
                 <span>{{ auth()->user()->name }}</span>
-                <form method="post" action="{{ route('logout') }}">@csrf<button class="btn alt sm" type="submit">Log out</button></form>
+                <form method="post" action="{{ route('logout') }}">@csrf<button class="btn alt sm" type="submit">Log keluar</button></form>
             </header>
             @include('messages')
             @yield('content')

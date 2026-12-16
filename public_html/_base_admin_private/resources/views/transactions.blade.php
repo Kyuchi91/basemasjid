@@ -2,7 +2,6 @@
 @section('title', 'Transaksi')
 @section('content')
     @php
-        $accounts = [\App\Domain\Books::CASH => 'Tunai', \App\Domain\Books::BANK => 'Bank'];
         $amount = fn ($sen) => $sen ? \App\Domain\Money::decimal((int) $sen, true) : '—';
     @endphp
     <div class="book-heading" lang="ms">
@@ -20,13 +19,15 @@
         </form>
         <div class="book-table book-statement" tabindex="0" role="region" aria-label="Jadual transaksi tunai dan bank">
             <table>
-                <thead><tr><th scope="col">Tarikh</th><th scope="col">Butiran</th><th scope="col">Akaun</th><th scope="col">Masuk (RM)</th><th scope="col">Keluar (RM)</th></tr></thead>
+                <thead><tr><th scope="col">Tarikh</th><th scope="col">Butiran</th><th scope="col">Akaun / Kaedah</th><th scope="col" class="statement-amount">Masuk (RM)</th><th scope="col" class="statement-amount">Keluar (RM)</th></tr></thead>
                 <tbody>
                     @forelse ($entries as $entry)
                         <tr>
                             <td>{{ \Carbon\CarbonImmutable::parse($entry->posted_on)->format('d/m/Y') }}</td>
-                            <td>{{ $entry->memo }}</td><td>{{ $accounts[$entry->account_code] }}</td>
-                            <td>{{ $amount($entry->received) }}</td><td>{{ $amount($entry->paid) }}</td>
+                            <td>{{ $entry->memo }}</td>
+                            <td>{{ $entry->account_code === \App\Domain\Books::CASH ? 'Tunai' : $entry->account_name }}
+                                <br><small>{{ \App\Domain\Books::activityMethod($entry) }}</small></td>
+                            <td class="statement-amount">{{ $amount($entry->received) }}</td><td class="statement-amount">{{ $amount($entry->paid) }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="5">Tiada transaksi untuk bulan ini.</td></tr>

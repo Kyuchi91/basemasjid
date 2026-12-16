@@ -62,6 +62,7 @@ async function loadWorkspace(initial = false) {
     S.expenses = data.expenses ?? [];
     S.fridayCollectionAccount = data.fridayCollectionAccount ?? null;
     S.treasuryAccounts = data.treasuryAccounts ?? [];
+    S.bankAccounts = data.bankAccounts ?? [];
     S.commitments = data.commitments;
     S.suppliers = data.suppliers;
     S.buy = data.purchases.map(p => ['PO-' + p.id, p.supplier, p.items, p.category, displayDate(p.day), p.amount, p.paid ? 'Paid' : 'Pending', p]);

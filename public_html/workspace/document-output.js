@@ -79,10 +79,13 @@ window.addEventListener('afterprint', clearDocumentPrint);
 async function printDocument(source, button, filename = button.dataset.receiptPrint || button.dataset.documentPrint) {
     if (!source || document.getElementById('pdoc')) return;
     const receipt = source.matches('.thermal-receipt');
+    const landscape = source.matches('.receipt-landscape');
     const narrow = button.dataset.paperWidth === '58';
     const stage = document.createElement('div');
     const copy = source.cloneNode(true);
+    copy.hidden = false;
     stage.id = 'pdoc';
+    if (landscape) stage.classList.add('landscape-stage');
     if (receipt) {
         stage.classList.add('roll-stage');
         if (narrow) stage.classList.add('roll-58');
@@ -115,7 +118,7 @@ async function printDocument(source, button, filename = button.dataset.receiptPr
         paper.id = 'document-paper-size';
         paper.textContent = receipt
             ? `@page { size: ${narrow ? 58 : 80}mm ${height}mm; margin: 3mm ${narrow ? 5 : 4}mm; }`
-            : '@page { size: A4; margin: 14mm; }';
+            : `@page { size: A4${landscape ? ' landscape' : ''}; margin: 14mm; }`;
         document.head.append(paper);
         document.body.classList.add('pdoc');
         titleBeforePrint = document.title;
@@ -164,7 +167,9 @@ async function downloadReceiptPng(source, number, button) {
     setButtonBusy(button, true);
     const stage = document.createElement('div');
     stage.className = 'receipt-image-stage';
-    stage.append(source.cloneNode(true));
+    const copy = source.cloneNode(true);
+    copy.hidden = false;
+    stage.append(copy);
     document.body.append(stage);
     try {
         await loadDocumentLibrary('html2canvas-1.4.1');
@@ -198,7 +203,8 @@ async function downloadDocumentPdf(source, filename, button) {
     const stage = document.createElement('div');
     const copy = source.cloneNode(true);
     setButtonBusy(button, true);
-    stage.className = 'pdf-stage';
+    const landscape = source.matches('.receipt-landscape');
+    stage.className = landscape ? 'pdf-stage landscape-stage' : 'pdf-stage';
     stage.replaceChildren(copy);
     document.body.append(stage);
     try {
@@ -215,7 +221,7 @@ async function downloadDocumentPdf(source, filename, button) {
                     .sort((a, b) => b - a);
             }
         });
-        const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+        const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait', compress: true });
         const margin = 14;
         const width = pdf.internal.pageSize.getWidth() - 2 * margin;
         const pageHeight = pdf.internal.pageSize.getHeight() - 2 * margin;
@@ -248,8 +254,9 @@ async function downloadDocumentPdf(source, filename, button) {
 document.addEventListener('click', event => {
     const button = event.target.closest('[data-document-download], [data-receipt-download], [data-document-print], [data-receipt-print]');
     if (!button || button.disabled) return;
-    const source = button.closest('dialog')?.querySelector('.doc, .thermal-receipt')
-        ?? document.querySelector('.book-invoice');
+    const source = button.dataset.outputSource
+        ? document.getElementById(button.dataset.outputSource)
+        : button.closest('dialog')?.querySelector('.doc, .thermal-receipt') ?? document.querySelector('.book-invoice');
     if (button.hasAttribute('data-receipt-download')) {
         downloadReceiptPng(source, button.dataset.receiptDownload, button);
     } else if (button.hasAttribute('data-document-download')) {

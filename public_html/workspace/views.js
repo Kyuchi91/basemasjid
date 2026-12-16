@@ -76,7 +76,7 @@ function treasuryList(expense) {
         ? `<div class="tw"><table><tr><th>Reference</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
           ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.method].join(' ').toLowerCase())}">
           <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}</td><td>${esc(row.party)}</td>
-          <td>${esc(row.purpose || '—')}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
+          <td>${esc(row.purpose || '—')}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
         : receiptList(list);
     return `<div class="toolbar"><h1>${title}</h1>
       <div class="invoice-actions"><button class="btn" data-act="${expense ? 'expense' : 'receipt'}">${action}</button>
@@ -189,7 +189,7 @@ ${commitmentsView()}
             <input type="hidden" name="_token" value="${esc(csrf)}"><button class="btn alt" type="submit">Download backup</button>
           </form></section>
         <section class="panel"><h2>Accounting</h2>
-          <p><a href="/admin/accounts">Chart of accounts</a> · <a href="/admin/journal#manual-entry">Manual journal entry</a></p>
+          <p><a href="/admin/bank-accounts">Bank accounts</a> · <a href="/admin/accounts">Chart of accounts</a> · <a href="/admin/journal#manual-entry">Manual journal entry</a></p>
           <label>Monthly purchase budget (MYR)<input id="budgetIn" type="number" step="0.01" min="0" value="${S.budget}"></label></section>
       </div>${setDocs()}`
 
@@ -257,13 +257,13 @@ function render() {
     const navPage = v;
     const menuLink = $('#mobile-menu-link');
     if (menuLink) menuLink.hidden = v === 'launcher';
-    $('#nav').innerHTML = NAV.map(([id, icon, label, href = `#${id}`]) => {
-        const graphic = icon === 'dollar'
-            ? '<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18m4-14H9.5a2.5 2.5 0 0 0 0 5h5a2.5 2.5 0 0 1 0 5H7"/></svg>'
-            : `<img class="ni" data-i="${icon}" alt="">`;
-        return `<a href="${href}" ${id === navPage ? 'class="on" aria-current="page"' : ''}>${graphic}${label}</a>`;
-    }).join('');
-    $('#crumb').textContent = NAV.find(([id]) => id === navPage)?.[2] ?? 'Overview';
+    for (const link of document.querySelectorAll('#nav [data-nav]')) {
+        const selected = link.dataset.nav === navPage;
+        link.classList.toggle('on', selected);
+        if (selected) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    }
+    $('#crumb').textContent = document.querySelector(`#nav [data-nav="${navPage}"]`)?.dataset.label ?? 'Overview';
     const view = mobile && Object.hasOwn(mobileViews, v) ? mobileViews[v] : V[v];
     $('#view').innerHTML = view();
     $('.site-credit').classList.toggle('no-print', v !== 'reports');

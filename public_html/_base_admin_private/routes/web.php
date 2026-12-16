@@ -45,6 +45,9 @@ Route::prefix('admin')->group(function () {
         Route::get('/journal.csv', [AccountingController::class, 'export'])->name('journal.export');
         Route::get('/accounts', [AccountingController::class, 'accounts'])->name('accounts');
         Route::post('/accounts', [AccountingController::class, 'addAccount'])->name('accounts.add');
+        Route::get('/bank-accounts', [AccountingController::class, 'bankAccounts'])->name('bank-accounts');
+        Route::post('/bank-accounts', [AccountingController::class, 'addBankAccount'])->name('bank-accounts.add');
+        Route::patch('/bank-accounts/{code}', [AccountingController::class, 'renameBankAccount'])->whereNumber('code')->name('bank-accounts.rename');
         Route::get('/reports', [AccountingController::class, 'reports'])->name('reports');
         Route::get('/reports/monthly-statement', [AccountingController::class, 'monthlyStatement'])->name('reports.monthly-statement');
         Route::get('/reports/friday-collections', [AccountingController::class, 'fridayStatement'])->name('reports.friday-statement');

@@ -2,7 +2,7 @@
 
 A PHP and JavaScript accounting app for one masjid or surau per installation. It includes income receipts, expenses, cash payment vouchers, purchases, reports, and SQLite backup downloads.
 
-Open **Transaksi → Penyata Bulanan** to view, download or print a monthly bank or cash statement. Record Friday collections under **Pendapatan → Kutipan Jumaat**, then open **Penyata Kutipan Jumaat** for weekly totals and the monthly total.
+Open **Transaksi → Penyata Bulanan** for a single monthly cashflow statement covering cash and all registered bank accounts. It shows the purpose, account, method, and combined running balance. Internal transfers move funds between accounts without increasing the monthly receipts or payments. Record Friday collections under **Pendapatan → Kutipan Jumaat**, then open **Penyata Kutipan Jumaat** for weekly totals and the monthly total.
 
 The mobile workspace uses an icon-based launcher. The mobile launcher has shortcuts for Pendapatan, Perbelanjaan, Transaksi, and the two statements.
 
@@ -17,3 +17,5 @@ composer install --no-dev --optimize-autoloader
 ```
 
 Use PHP 8.3 or newer with PDO SQLite. Keep each installation's `.env`, SQLite database, and downloaded backups outside source control.
+
+Manage bank account names under **Tetapan → Akaun Bank**, then select the receiving or paying account for bank and QR entries. Receipts offer an A4 landscape PDF and print layout, plus a separate thermal print and PNG.

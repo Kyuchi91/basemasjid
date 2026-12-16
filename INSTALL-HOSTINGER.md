@@ -22,7 +22,7 @@ The mobile workspace uses an icon-based launcher. The launcher opens Pendapatan,
    /opt/alt/php83/usr/bin/php artisan migrate:status
    ```
 
-5. Check that the migrations show **Ran**, including `2026_01_12_000000_add_friday_collection_account`. Open `/admin` with your existing login. Open **Pendapatan** for receipts, **Perbelanjaan** for payments and vouchers, or **Transaksi** for the bank and cash register.
+5. Check that the migrations show **Ran**, including `2026_01_13_000000_add_bank_accounts_and_receipt_notes`. Open `/admin` with your existing login. Open **Pendapatan** for receipts, **Perbelanjaan** for payments and vouchers, or **Transaksi** for the bank and cash register.
 
 ## Install on a new site
 
@@ -46,7 +46,7 @@ To create liability and equity accounts, open **Settings → Accounting → Char
 
 ## Print and download documents
 
-On a receipt, choose **Download PNG** to share it or **Print receipt** for a roll printer. Choose 80 mm or 58 mm under **Settings → Receipt settings**. Upload a receipt print logo there if your thermal printer needs a different logo from the one used in PNG downloads. The print dialog is given the receipt number as its suggested PDF filename. Voucher PDF files and print jobs use the voucher number as the suggested filename. Select the matching paper size if your printer overrides the default.
+On a receipt, use **Cetak melintang (A4)** or **PDF melintang (A4)** for the full receipt. Use **Muat turun PNG** to share a compact copy or **Cetak resit gulung** for a roll printer. Choose 80 mm or 58 mm under **Settings → Receipt settings**. Upload a receipt print logo there if your thermal printer needs a different logo from the one used in PNG downloads. The print dialog is given the receipt number as its suggested PDF filename. Voucher PDF files and print jobs use the voucher number as the suggested filename. Select the matching paper size if your printer overrides the default.
 
 ## Cash payment vouchers
 

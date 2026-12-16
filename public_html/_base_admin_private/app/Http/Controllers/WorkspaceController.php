@@ -41,7 +41,9 @@ final class WorkspaceController
         $invoices = DB::table('documents')->where('kind', 'invoice')->orderByDesc('id')->get();
         $lines = DB::table('invoice_lines')->orderBy('id')->get()->groupBy('document_id');
         $receiptRows = DB::table('customer_receipts as receipt')->join('documents as doc', 'doc.id', '=', 'receipt.document_id')
-            ->select('receipt.*', 'doc.party', 'doc.kind')->orderByDesc('receipt.id')->get();
+            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.paid_account', 'doc.notes')->orderByDesc('receipt.id')->get();
+        $bankAccounts = Books::bankAccounts()->orderBy('code')->get(['code', 'name']);
+        $bankNames = $bankAccounts->pluck('name', 'code');
         $byDocument = $receiptRows->keyBy('document_id');
         $receipts = $receiptRows->map(fn ($row) => [
             'id' => (int) $row->id, 'number' => Books::receiptNumber($row->id),
@@ -52,6 +54,8 @@ final class WorkspaceController
             },
             'day' => $row->received_on, 'customer' => $row->party, 'amount' => $row->amount / 100,
             'method' => Books::PAYMENT_METHODS[$row->method], 'reference' => $row->reference,
+            'account' => $row->paid_account === Books::CASH ? null : $bankNames->get($row->paid_account),
+            'notes' => $row->notes,
             'purpose' => $row->kind === 'receipt' ? $lines->get($row->document_id)?->first()?->description : null,
             'queue_number' => $row->queue_number === null ? null : (int) $row->queue_number,
             'url' => route('receipts.show', $row->id),
@@ -138,7 +142,7 @@ final class WorkspaceController
                 'frequency' => $row->frequency, 'next_due' => $row->next_due]);
         $settings = $this->settings();
         $purchaseDetails = $purchases->keyBy('id');
-        $expenses = $this->books->paidExpenses()->orderByDesc('paid_on')->orderByDesc('id')->get()->map(function ($doc) use ($lines, $purchaseDetails) {
+        $expenses = $this->books->paidExpenses()->orderByDesc('paid_on')->orderByDesc('id')->get()->map(function ($doc) use ($lines, $purchaseDetails, $bankNames) {
             $cash = $doc->paid_account === Books::CASH;
             $purpose = $doc->kind === 'supplier'
                 ? implode(', ', $purchaseDetails->get($doc->id)['items'] ?? [])
@@ -146,6 +150,7 @@ final class WorkspaceController
             return ['number' => $cash ? Books::voucherNumber($doc->id) : ($doc->payment_reference ?: $doc->reference),
                 'party' => $doc->party, 'purpose' => $purpose, 'day' => $doc->paid_on, 'amount' => $doc->amount / 100,
                 'method' => Books::PAYMENT_METHODS[$doc->payment_method] ?? ($cash ? 'Cash' : 'Bank'),
+                'account' => $cash ? null : $bankNames->get($doc->paid_account),
                 'url' => $cash ? route('vouchers.show', $doc->id) : null];
         });
         $vouchers = $expenses->whereNotNull('url')->values();
@@ -153,7 +158,7 @@ final class WorkspaceController
         $fridayCollectionAccount = $this->books->fridayCollectionAccount();
         $first = min(array_filter([today()->toDateString(), DB::table('journals')->min('posted_on'), DB::table('workspace_staff')->min('started_on')]));
         return response()->json(compact('customers', 'orders', 'receipts', 'products', 'purchases', 'commitments', 'categories', 'suppliers', 'staff', 'days', 'chart', 'settings', 'first')
-            + compact('expenses', 'vouchers', 'treasuryAccounts', 'fridayCollectionAccount') + ['today' => today()->toDateString()]);
+            + compact('expenses', 'vouchers', 'treasuryAccounts', 'fridayCollectionAccount', 'bankAccounts') + ['today' => today()->toDateString()]);
     }
 
     public function report(Request $request): JsonResponse
@@ -202,6 +207,7 @@ final class WorkspaceController
             'request_id' => ['required', 'uuid'],
             'party' => ['required', 'string', 'max:160'],
             'purpose' => ['required', 'string', 'max:160'],
+            'notes' => ['nullable', 'string', 'max:1200'],
             'day' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'amount' => $this->moneyRules(),
             'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $income ? 'income' : 'expense')],
@@ -211,6 +217,7 @@ final class WorkspaceController
                 default => ['required', Rule::in(array_keys(Books::PAYMENT_METHODS))],
             },
             'payment_reference' => ['nullable', 'string', 'max:120'],
+            'account' => $operation === 'voucher' ? ['exclude'] : ['nullable', Rule::in(Books::cashAccounts()->pluck('code')->all())],
         ]);
         $data['method'] ??= 'cash';
         $kind = $income ? 'receipt' : ($data['method'] === 'cash' ? 'voucher' : 'expense');

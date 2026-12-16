@@ -2,12 +2,21 @@
 const customerPhoneField = value =>
     `<label>Customer phone (optional)<input id="document-phone" type="tel" maxlength="40" value="${esc(value)}"></label>`;
 
-const paymentFields = initial => `<div class="fg"><label>Payment method<select id="paid-method">
+function bankAccountField(id, method) {
+    const cash = method === 'cash';
+    return `<label ${cash ? 'hidden' : ''}>Bank account<select id="${id}" ${cash ? 'disabled' : ''} required>
+      ${S.bankAccounts.map(account => `<option value="${esc(account.code)}">${esc(account.name)}</option>`).join('')}
+    </select></label>`;
+}
+const paymentFields = initial => `<div class="fg"><label>Payment method<select id="paid-method" data-bank-picker="paid-account">
     <option value="cash" ${initial === 'cash' ? 'selected' : ''}>Cash</option>
-    <option value="bank" ${initial === 'bank' ? 'selected' : ''}>Bank</option>
+    <option value="bank" ${initial === 'bank' ? 'selected' : ''}>Bank transfer</option>
     <option value="qr">QR Code</option>
-</select></label><label>Payment reference (optional)<input id="payment-reference" maxlength="120"></label></div>`;
-const paymentInput = () => ({ method: at('paid-method'), payment_reference: at('payment-reference') || null });
+</select></label>${bankAccountField('paid-account', initial)}<label>Payment reference (optional)<input id="payment-reference" maxlength="120"></label></div>`;
+const paymentInput = () => ({
+    method: at('paid-method'), account: at('paid-method') === 'cash' ? null : at('paid-account'),
+    payment_reference: at('payment-reference') || null,
+});
 
 const discountFields = () => `<div class="fg"><label>Discount<select id="discount-type">
     <option value="">No discount</option><option value="fixed">Fixed amount (MYR)</option><option value="percent">Percentage</option>

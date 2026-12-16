@@ -22,7 +22,6 @@ final class AccountingController
     public function __construct(private readonly Books $books) {}
 
     private const THEMES = ['sakura' => 'Emerald', 'forest' => 'Olive', 'sunset' => 'Sandstone', 'violet' => 'Midnight'];
-    private const CASH_ACCOUNTS = [Books::CASH => 'Cash', Books::BANK => 'Bank'];
 
     private function page(string $view, array $data = []): View
     {
@@ -31,7 +30,7 @@ final class AccountingController
                 'company' => config('app.name'), 'theme' => 'sakura', 'footer' => '',
             ],
             'themes' => self::THEMES,
-            'cashAccounts' => self::CASH_ACCOUNTS,
+            'cashAccounts' => Books::cashAccounts()->orderBy('code')->pluck('name', 'code')->all(),
             'today' => today()->toDateString(),
         ]);
     }
@@ -41,7 +40,7 @@ final class AccountingController
         $documents = DB::table('documents');
         $accounts = $this->books->reports(null, today()->toDateString());
         return $this->page('overview', [
-            'cash' => $accounts->whereIn('code', array_keys(self::CASH_ACCOUNTS))->sum('balance'),
+            'cash' => $accounts->whereIn('code', Books::cashAccounts()->pluck('code'))->sum('balance'),
             'receivable' => (clone $documents)->where('kind', 'invoice')->whereNull('paid_on')->sum('amount'),
             'payable' => (clone $documents)->where('kind', 'supplier')->whereNull('paid_on')->sum('amount'),
             'entries' => DB::table('journals')->latest('posted_on')->orderByDesc('id')->limit(6)->get(),
@@ -70,7 +69,7 @@ final class AccountingController
     public function receipt(int $id): View
     {
         $receipt = DB::table('customer_receipts as receipt')->join('documents as doc', 'doc.id', '=', 'receipt.document_id')
-            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.discount_amount', 'doc.tax_amount')->where('receipt.id', $id)->first();
+            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.paid_account', 'doc.notes', 'doc.discount_amount', 'doc.tax_amount')->where('receipt.id', $id)->first();
         abort_unless($receipt, 404);
         $items = DB::table('invoice_lines')->where('document_id', $receipt->document_id)->orderBy('id')->get();
         return $this->page('receipt', compact('receipt', 'items'));
@@ -172,6 +171,34 @@ final class AccountingController
         ]);
     }
 
+    public function bankAccounts(): View
+    {
+        return $this->page('bank-accounts', ['bankAccounts' => Books::bankAccounts()->orderBy('code')->get(['code', 'name'])]);
+    }
+
+    public function addBankAccount(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $code = 1101;
+        while (! DB::table('accounts')->insertOrIgnore([
+            'code' => (string) $code, 'name' => $data['name'], 'type' => 'asset', 'is_bank' => true,
+        ])) {
+            $code++;
+        }
+
+        return to_route('bank-accounts')->with('status', 'Akaun bank ditambah.');
+    }
+
+    public function renameBankAccount(Request $request, string $code): RedirectResponse
+    {
+        $account = Books::bankAccounts()->where('code', $code);
+        abort_unless($account->exists(), 404);
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $account->update($data);
+
+        return to_route('bank-accounts')->with('status', 'Nama akaun bank dikemas kini.');
+    }
+
     public function addAccount(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -205,7 +232,7 @@ final class AccountingController
             ...$this->entryRules(),
             'direction' => ['required', Rule::in(['in', 'out'])],
             'amount' => $this->moneyRules(),
-            'account' => ['required', Rule::in(array_keys(self::CASH_ACCOUNTS))],
+            'account' => ['required', Rule::in(Books::cashAccounts()->pluck('code')->all())],
             'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $direction === 'in' ? 'income' : 'expense')],
         ]);
         $posted = $this->addJournalOnce($data, 'movement');
@@ -244,17 +271,13 @@ final class AccountingController
 
     public function monthlyStatement(Request $request): View
     {
-        $filter = Validator::make(['account' => $request->query('account', Books::BANK)], [
-            'account' => ['required', Rule::in(array_keys(self::CASH_ACCOUNTS))],
-        ])->validate();
         $period = $this->statementMonth($request);
         $month = $period->format('Y-m');
-        $account = $filter['account'];
         $from = $period->toDateString();
         $to = $period->endOfMonth()->toDateString();
-        $statement = $this->books->monthlyStatement($account, $from, $to);
+        $statement = $this->books->monthlyStatement($from, $to);
 
-        return $this->page('monthly-statement', compact('month', 'account', 'from', 'to') + $statement);
+        return $this->page('monthly-statement', compact('month', 'from', 'to') + $statement);
     }
 
     public function transactions(Request $request): View

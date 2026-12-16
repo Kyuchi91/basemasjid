@@ -43,7 +43,7 @@
   <aside class="side" id="side">
     <div class="side-content">
       <div class="logo"><img data-i="mosque" alt="" style="width:46px"> <span>{{ config('app.name') }}</span></div>
-      <nav class="nav" id="nav"></nav>
+      @include('navigation', ['workspaceNav' => true])
     </div>
     <footer class="side-footer">
       <div class="me"><div class="av">AD</div><div>{{ Auth::user()->name }}<small>{{ Auth::user()->email }}</small></div></div>

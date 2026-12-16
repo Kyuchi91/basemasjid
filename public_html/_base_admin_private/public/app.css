@@ -43,7 +43,6 @@
 .book-table thead { border-bottom: 1px solid var(--line); }
 .book-table th[scope="row"] { background: none; }
 .book-report .book-table th:last-child, .book-report .book-table td:last-child { text-align: right; }
-.book-statement th:nth-child(n+3), .book-statement td:nth-child(n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .book-statement td:first-child { white-space: nowrap; }
 .book-total { font-weight: 800; }
 .book-message { margin: 0; }
@@ -87,4 +86,4 @@
 .voucher-signatures span{padding-top:7px;border-top:1px solid currentColor}
 
 .statement-header { margin-bottom: 14px; }
-.book-statement .statement-amount { text-align: right; font-variant-numeric: tabular-nums; }
+.book-statement .statement-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

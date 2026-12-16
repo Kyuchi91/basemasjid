@@ -31,11 +31,11 @@
         </div></header>
         <div class="book-table" tabindex="0" role="region" aria-label="Kutipan Jumaat mengikut minggu">
             <table>
-                <thead><tr><th scope="col">Minggu</th><th scope="col">Tempoh</th><th scope="col">Kutipan (RM)</th></tr></thead>
+                <thead><tr><th scope="col">Minggu</th><th scope="col">Tempoh</th><th scope="col" class="statement-amount">Kutipan (RM)</th></tr></thead>
                 <tbody>
                     @foreach ($weeks as $week)
                         <tr><th scope="row">Minggu {{ $loop->iteration }}</th>
-                            <td>{{ $date($week['from']) }} – {{ $date($week['to']) }}</td><td>{{ $money($week['amount']) }}</td></tr>
+                            <td>{{ $date($week['from']) }} – {{ $date($week['to']) }}</td><td class="statement-amount">{{ $money($week['amount']) }}</td></tr>
                     @endforeach
                     <tr class="book-total"><th scope="row" colspan="2">Jumlah Bulanan</th><td class="statement-amount">{{ $money($total) }}</td></tr>
                 </tbody>

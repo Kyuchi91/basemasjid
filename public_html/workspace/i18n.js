@@ -167,3 +167,15 @@ Object.assign(MS, {
     'Find expense': 'Cari perbelanjaan',
     'No matching expenses.': 'Tiada perbelanjaan yang sepadan.',
 });
+
+Object.assign(MS, {
+    'Overview': 'Ringkasan',
+    'Bank accounts': 'Akaun Bank',
+    'Bank account': 'Akaun bank',
+    'Bank transfer': 'Pindahan bank',
+    'Additional receipt details (optional)': 'Butiran tambahan resit (pilihan)',
+    'Print landscape (A4)': 'Cetak melintang (A4)',
+    'Print thermal receipt': 'Cetak resit gulung',
+    'Landscape PDF (A4)': 'PDF melintang (A4)',
+    'Receipt details': 'Butiran terimaan',
+});

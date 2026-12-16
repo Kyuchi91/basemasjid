@@ -24,16 +24,20 @@ function treasuryForm(expense, fridayCollection = false) {
       <label>Category<select id="treasury-category" required>${categories.map(account => `<option value="${esc(account.code)}" ${account.code === category ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}</select></label>
       <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${S.today}" required></label>
       <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required></label>
-      <label>Payment method<select id="treasury-method">
-        <option value="cash">Cash</option><option value="bank">Bank</option>${expense ? '' : '<option value="qr">QR Code</option>'}
+      <label>Payment method<select id="treasury-method" data-bank-picker="treasury-bank">
+        <option value="cash">Cash</option><option value="bank">Bank transfer</option>${expense ? '' : '<option value="qr">QR Code</option>'}
       </select></label>
-      <label>Reference number (optional)<input id="treasury-reference" maxlength="120"></label>`,
+      ${bankAccountField('treasury-bank', 'cash')}
+      <label>Reference number (optional)<input id="treasury-reference" maxlength="120"></label>
+      ${expense ? '' : '<label>Additional receipt details (optional)<textarea id="treasury-notes" maxlength="1200" rows="4"></textarea></label>'}`,
     expense ? 'Save expense' : 'Save receipt', async () => {
         if (!validDialog()) return false;
         const result = await saveRecord(operation, {
             request_id: requestId, party: at('treasury-party'), purpose: at('treasury-purpose'),
             day: at('treasury-day'), amount: at('treasury-amount'), category: at('treasury-category'),
             payment_reference: at('treasury-reference'), method: at('treasury-method'),
+            account: at('treasury-method') === 'cash' ? null : at('treasury-bank'),
+            notes: expense ? null : at('treasury-notes'),
         }, expense ? 'Expense saved.' : 'Receipt saved.');
         $('#dlg').close();
         if (result.url && (expense || !openReceipt(result.number))) location.assign(result.url);
@@ -318,6 +322,11 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', e => {
     const field = e.target;
+    if (field.dataset.bankPicker) {
+        const select = document.getElementById(field.dataset.bankPicker);
+        select.disabled = field.value === 'cash';
+        select.closest('label').hidden = select.disabled;
+    }
     if (field.id === 'report-date' && field.value && field.validity.valid) {
         S.rp.v = field.value;
         render();

@@ -3,6 +3,7 @@
 namespace App\Domain;
 
 use Illuminate\Support\Collection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -26,6 +27,7 @@ final class Books
     }
 
     public const PAYMENT_METHODS = ['cash' => 'Cash', 'bank' => 'Bank', 'qr' => 'QR Code'];
+    public const PAYMENT_LABELS = ['cash' => 'Tunai', 'bank' => 'Pindahan bank', 'qr' => 'Kod QR'];
 
     public static function saleNumber(int $id): string
     {
@@ -57,11 +59,21 @@ final class Books
         return DB::table('settings')->where('key', 'friday_collection_account')->value('value');
     }
 
+    public static function bankAccounts(): Builder
+    {
+        return DB::table('accounts')->where('is_bank', true);
+    }
+
+    public static function cashAccounts(): Builder
+    {
+        return DB::table('accounts')->where(fn (Builder $query) => $query->where('code', self::CASH)->orWhere('is_bank', true));
+    }
+
     public static function paymentRules(): array
     {
         return [
             'method' => ['required_without:account', 'nullable', Rule::in(array_keys(self::PAYMENT_METHODS))],
-            'account' => ['required_without:method', 'nullable', Rule::in([self::CASH, self::BANK])],
+            'account' => ['required_without:method', 'nullable', Rule::in(self::cashAccounts()->pluck('code')->all())],
             'payment_reference' => ['nullable', 'string', 'max:120'],
         ];
     }
@@ -206,9 +218,14 @@ final class Books
 
     private function paymentDetails(array $data): array
     {
-        $method = $data['method'] ?? (($data['account'] ?? self::BANK) === self::CASH ? 'cash' : 'bank');
+        $account = isset($data['account']) ? (string) $data['account'] : null;
+        $method = $data['method'] ?? ($account === self::CASH ? 'cash' : 'bank');
+        $account ??= $method === 'cash' ? self::CASH : self::BANK;
+        if (($account === self::CASH) !== ($method === 'cash')) {
+            throw ValidationException::withMessages(['account' => 'Pilih akaun yang sepadan dengan kaedah bayaran.']);
+        }
         return [
-            'paid_account' => $method === 'cash' ? self::CASH : self::BANK,
+            'paid_account' => $account,
             'payment_method' => $method,
             'payment_reference' => $data['payment_reference'] ?? null,
         ];
@@ -294,7 +311,7 @@ final class Books
             $payment = $this->paymentDetails($data);
             $created = DB::table('documents')->insertOrIgnore([
                 'request_id' => $data['request_id'], 'kind' => $kind, 'party' => $data['party'],
-                'issued_on' => $day, 'paid_on' => $day, 'amount' => $amount, ...$payment,
+                'issued_on' => $day, 'paid_on' => $day, 'amount' => $amount, 'notes' => $data['notes'] ?? null, ...$payment,
             ]);
             $id = DB::table('documents')->where('request_id', $data['request_id'])->where('kind', $kind)->value('id');
             if ($id === null) {
@@ -371,40 +388,62 @@ final class Books
             ->get();
     }
 
-    public function monthlyStatement(string $account, string $from, string $to): array
+    public function monthlyStatement(string $from, string $to): array
     {
-        return DB::transaction(function () use ($account, $from, $to) {
-            $lines = DB::table('journal_lines as line')
+        return DB::transaction(function () use ($from, $to) {
+            $cashCodes = self::cashAccounts()->pluck('code');
+            $opening = (int) DB::table('journal_lines as line')
                 ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
-                ->where('line.account_code', $account);
-            $opening = (int) (clone $lines)->where('entry.posted_on', '<', $from)
+                ->whereIn('line.account_code', $cashCodes)->where('entry.posted_on', '<', $from)
                 ->sum(DB::raw('line.debit - line.credit'));
-            $entries = $lines->whereBetween('entry.posted_on', [$from, $to])
-                ->groupBy('entry.id', 'entry.posted_on', 'entry.memo')
-                ->orderBy('entry.posted_on')->orderBy('entry.id')
-                ->select('entry.posted_on', 'entry.memo')
-                ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid')
-                ->get();
 
             $closing = $opening;
-            foreach ($entries as $entry) {
-                $closing += (int) $entry->received - (int) $entry->paid;
+            $entries = collect();
+            $journals = $this->activityRows($from, $to)->orderBy('entry.posted_on')->orderBy('entry.id')->orderBy('line.account_code')
+                ->get()->groupBy('id');
+            foreach ($journals as $lines) {
+                $cashLines = $lines->whereIn('account_code', $cashCodes);
+                if ($cashLines->isEmpty()) {
+                    continue;
+                }
+
+                $entry = clone $cashLines->first();
+                $internalTransfer = $lines->count() === $cashLines->count();
+                $entry->accounts = $cashLines->values();
+                $entry->categories = $lines->whereNotIn('account_code', $cashCodes)->pluck('account_name')->unique()->implode(', ');
+                $entry->received = $internalTransfer ? 0 : (int) $cashLines->sum('received');
+                $entry->paid = $internalTransfer ? 0 : (int) $cashLines->sum('paid');
+                $entry->method = $internalTransfer ? 'Pindahan dalaman' : self::activityMethod($entry);
+                $closing += $entry->received - $entry->paid;
                 $entry->balance = $closing;
+                $entries->push($entry);
             }
 
             return compact('opening', 'entries', 'closing');
         });
     }
 
-    public function cashTransactions(string $from, string $to): \Illuminate\Database\Query\Builder
+    public static function activityMethod(object $entry): string
     {
+        return self::PAYMENT_LABELS[$entry->payment_method] ?? ($entry->account_code === self::CASH ? 'Tunai' : '—');
+    }
+
+    public function cashTransactions(string $from, string $to): Builder
+    {
+        return $this->activityRows($from, $to)->whereIn('line.account_code', self::cashAccounts()->select('code'))
+            ->orderByDesc('entry.posted_on')->orderByDesc('entry.id')->orderBy('line.account_code');
+    }
+
+    private function activityRows(string $from, string $to): Builder
+    {
+        $fields = ['entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'line.account_code', 'account.name'];
         return DB::table('journal_lines as line')
             ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
-            ->whereIn('line.account_code', [self::CASH, self::BANK])
+            ->join('accounts as account', 'account.code', '=', 'line.account_code')
+            ->leftJoin('documents as doc', 'doc.id', '=', 'entry.document_id')
             ->whereBetween('entry.posted_on', [$from, $to])
-            ->groupBy('entry.id', 'entry.posted_on', 'entry.memo', 'line.account_code')
-            ->orderByDesc('entry.posted_on')->orderByDesc('entry.id')->orderBy('line.account_code')
-            ->select('entry.posted_on', 'entry.memo', 'line.account_code')
+            ->groupBy(...$fields)
+            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'line.account_code', 'account.name as account_name')
             ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid');
     }
 

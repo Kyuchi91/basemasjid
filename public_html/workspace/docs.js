@@ -101,30 +101,47 @@ function openReceipt(number) {
     const lines = row ? dlines(row) : [];
     const order = row?.[6];
     const dialog = $('#ddlg');
+    const safeNumber = esc(receipt.number);
+    const logo = esc(I('mosque'));
     const detail = (label, value) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
     const total = (label, value, extra = '') => `<div class="receipt-line-total ${extra}"><span>${label}</span><span>${money(value)}</span></div>`;
-    dialog.innerHTML = `<div class="ph no-print"><b>${esc(receipt.number)}</b><span class="receipt-actions">
-      <button class="btn" data-receipt-download="${esc(receipt.number)}">Download PNG</button>
-      <button class="btn alt" data-receipt-print="${esc(receipt.number)}" data-print-logo="${esc(S.receiptPrintLogo)}" data-paper-width="${esc(S.receiptPaperWidth)}">Print receipt</button> <button class="btn alt" data-dclose>Close</button></span></div>
-      <article class="thermal-receipt">
-        <header class="receipt-heading"><img class="receipt-logo" src="${esc(I('castle'))}" alt=""><h2>${esc(S.co.name)}</h2>
-          ${S.co.addr ? `<p>${esc(S.co.addr).replace(/\n/g, '<br>')}</p>` : ''}
-          <p>Payment receipt</p><strong>${esc(receipt.number)}</strong></header>
-        <dl>
-          ${detail('Received from', receipt.customer)}
-          ${receipt.purpose ? detail('Description', receipt.purpose) : ''}
-          ${detail('Payment date', displayDate(receipt.day))}
-          ${detail('Payment method', receipt.method)}
-          ${receipt.reference ? detail('Payment reference', receipt.reference) : ''}
-        </dl>
-        ${lines.length ? `<div class="receipt-lines">${lines.map(([name, quantity, price, amount, description]) =>
-            `<div class="receipt-item"><strong>${esc(name)}</strong>${description ? `<p>${esc(description)}</p>` : ''}
-              <div class="receipt-line-total"><span>${quantity} × ${money(price)}</span><span>${money(amount)}</span></div></div>`).join('')}</div>` : ''}
-        <div class="receipt-totals">
-          ${order?.discount ? total('Discount', order.discount) : ''}
-          ${order?.tax ? total('SST', order.tax) : ''}
-          ${total('Amount received', receipt.amount, 'receipt-grand-total')}
-        </div>
+    const details = `${detail('Received from', receipt.customer)}
+        ${detail('Payment date', displayDate(receipt.day))}${detail('Payment method', receipt.method === 'Bank' ? 'Bank transfer' : receipt.method)}
+        ${receipt.account ? detail('Account', receipt.account) : ''}${receipt.reference ? detail('Payment reference', receipt.reference) : ''}`;
+    const notes = receipt.notes ? `<p class="receipt-detail-text">${esc(receipt.notes)}</p>` : '';
+    const purpose = receipt.purpose ? `<p>${esc(receipt.purpose)}</p>` : '';
+    const companyAddress = S.co.addr ? `<p class="receipt-detail-text">${esc(S.co.addr)}</p>` : '';
+    const items = lines.length ? `<div class="receipt-lines">${lines.map(([name, quantity, price, amount, description]) =>
+        `<div class="receipt-item"><strong>${esc(name)}</strong>${description ? `<p>${esc(description)}</p>` : ''}
+          <div class="receipt-line-total"><span>${quantity} × ${money(price)}</span><span>${money(amount)}</span></div></div>`).join('')}</div>` : '';
+    const adjustments = `${order?.discount ? total('Discount', order.discount) : ''}${order?.tax ? total('SST', order.tax) : ''}`;
+    dialog.innerHTML = `<div class="ph no-print"><b>${safeNumber}</b><span class="receipt-actions">
+      <button class="btn" data-document-print="${safeNumber}" data-output-source="receipt-landscape">Print landscape (A4)</button>
+      <button class="btn alt" data-document-download="${safeNumber}" data-output-source="receipt-landscape">Landscape PDF (A4)</button>
+      <button class="btn alt" data-receipt-download="${safeNumber}" data-output-source="receipt-roll">Download PNG</button>
+      <button class="btn alt" data-receipt-print="${safeNumber}" data-output-source="receipt-roll" data-print-logo="${esc(S.receiptPrintLogo)}" data-paper-width="${esc(S.receiptPaperWidth)}">Print thermal receipt</button>
+      <button class="btn alt" data-dclose>Close</button></span></div>
+      <article class="book-invoice receipt-landscape" id="receipt-landscape">
+        <div class="receipt-bismillah">Bismillahirrahmanirrahim</div>
+        <header class="receipt-wide-header">
+          <div class="receipt-wide-brand"><img src="${logo}" alt="" width="64" height="64"><div><h2>${esc(S.co.name)}</h2>
+            ${companyAddress}${S.co.phone ? `<p>${esc(S.co.phone)}</p>` : ''}</div></div>
+          <div><strong>Payment receipt</strong><div>${safeNumber}</div></div>
+        </header>
+        <div class="receipt-wide-body"><dl class="receipt-wide-meta">${details}</dl>
+          <section class="receipt-wide-details">
+            <h3>Receipt details</h3>${purpose}${items}${notes}${adjustments}
+            <p class="receipt-wide-total"><span>Amount received</span><strong>${money(receipt.amount)}</strong></p>
+          </section></div>
+        <footer class="receipt-wide-footer">Jazakumullahu khairan. Semoga Allah menerima sedekah dan amal kebaikan kita.</footer>
+      </article>
+      <article class="thermal-receipt" id="receipt-roll" hidden>
+        <header class="receipt-heading"><img class="receipt-logo" src="${logo}" alt=""><h2>${esc(S.co.name)}</h2>
+          ${companyAddress}<p>Payment receipt</p><strong>${safeNumber}</strong></header>
+        <dl>${details}${receipt.purpose ? detail('Description', receipt.purpose) : ''}</dl>
+        ${items}${notes}
+        <div class="receipt-totals">${adjustments}${total('Amount received', receipt.amount, 'receipt-grand-total')}</div>
+        <p class="receipt-roll-footer">Jazakumullahu khairan. Semoga Allah menerima sedekah kita.</p>
       </article>`;
     tr(dialog);
     if (!dialog.open) dialog.showModal();

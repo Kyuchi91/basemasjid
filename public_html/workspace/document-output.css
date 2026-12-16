@@ -105,3 +105,51 @@
         color: var(--text);
     }
 }
+
+.receipt-landscape {
+    --receipt-text: #18382d;
+    --receipt-rule: #adc7b6;
+    width: 100%;
+    padding: clamp(14px, 3vw, 28px);
+    border: 1px solid var(--receipt-rule);
+    border-top: 4px solid #477d65;
+    border-radius: 8px;
+    color: var(--receipt-text);
+    background: #fff;
+    overflow-wrap: anywhere;
+}
+.receipt-bismillah { text-align: center; font-size: 13px; margin-bottom: 12px; }
+.receipt-wide-header, .receipt-wide-brand {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+}
+.receipt-wide-header { padding-bottom: 14px; border-bottom: 1px solid var(--receipt-rule); }
+.receipt-wide-brand { justify-content: start; min-width: 0; }
+.receipt-wide-brand img { object-fit: contain; flex: none; }
+.receipt-wide-brand h2 { margin: 0; }
+.receipt-wide-body {
+    display: grid; grid-template-columns: minmax(180px, .75fr) minmax(0, 1.25fr); gap: 22px;
+    margin: 16px 0;
+}
+.receipt-wide-meta { margin: 0; display: grid; align-content: start; gap: 10px; }
+.receipt-wide-meta dd { margin: 0; }
+.receipt-wide-meta dt { font-size: 12px; font-weight: 800; }
+.receipt-wide-details h3 { margin: 0 0 8px; }
+.receipt-wide-details ul { margin: 0; padding-inline-start: 20px; }
+.receipt-detail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.receipt-wide-details .receipt-detail-text { margin-top: 8px; }
+.receipt-wide-total {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    border-top: 1px solid var(--receipt-rule); margin: 14px 0 0; padding-top: 9px;
+}
+.receipt-wide-total strong { font-size: 20px; white-space: nowrap; }
+.receipt-wide-footer, .receipt-roll-footer { border-top: 1px solid var(--receipt-rule, #555); padding-top: 10px; }
+.receipt-roll-footer { margin-top: 8px; text-align: center; }
+.pdf-stage.landscape-stage { width: 269mm; }
+@media screen and (max-width: 560px) {
+    .receipt-wide-body { grid-template-columns: 1fr; }
+    .landscape-stage .receipt-wide-body { grid-template-columns: minmax(180px, .75fr) minmax(0, 1.25fr); }
+}
+@media print {
+    #pdoc.landscape-stage .receipt-landscape { border-radius: 0; box-shadow: none; }
+    #pdoc.landscape-stage .receipt-wide-body { grid-template-columns: minmax(180px, .75fr) minmax(0, 1.25fr); }
+}

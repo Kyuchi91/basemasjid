@@ -129,7 +129,7 @@ final class AccountingTest extends TestCase
         $this->get('/admin/reports?from=2025-02-01&to=2025-02-28')->assertOk()->assertSee('35.10')->assertSee('135.10');
     }
 
-    public function test_monthly_statement_carries_balances_and_shows_only_the_selected_account(): void
+    public function test_monthly_statement_combines_bank_and_cash_and_carries_balances(): void
     {
         $url = '/admin/reports/monthly-statement?month=2024-02';
         $this->get($url)->assertRedirect('/admin/login');
@@ -150,15 +150,13 @@ final class AccountingTest extends TestCase
 
         $this->get($url)->assertOk()
             ->assertViewHas('opening', 10000)
-            ->assertViewHas('entries', fn ($entries) => $entries->pluck('balance')->all() === [13500, 12225])
-            ->assertViewHas('closing', 12225)
-            ->assertSeeInOrder(['Baki Awal', 'Friday collection', 'Utility payment', 'Baki Akhir'])
-            ->assertDontSee('Prior month deposit')->assertDontSee('Cash donation')->assertDontSee('Next month deposit');
-        $this->get($url.'&account='.Books::CASH)->assertOk()
-            ->assertViewHas('opening', 0)->assertViewHas('closing', 2000)
-            ->assertSee('Cash donation')->assertDontSee('Friday collection');
+            ->assertViewHas('entries', fn ($entries) => $entries->pluck('balance')->all() === [13500, 12225, 14225])
+            ->assertViewHas('closing', 14225)
+            ->assertSeeInOrder(['Baki Awal', 'Friday collection', 'Utility payment', 'Cash donation', 'Baki Akhir'])
+            ->assertDontSee('name="account"', false)
+            ->assertDontSee('Prior month deposit')->assertDontSee('Next month deposit');
         $this->get('/admin/reports/monthly-statement?month=2024-04')->assertOk()
-            ->assertViewHas('opening', 12725)->assertViewHas('closing', 12725)
+            ->assertViewHas('opening', 14725)->assertViewHas('closing', 14725)
             ->assertSee('Tiada transaksi untuk bulan ini.');
     }
 
@@ -240,8 +238,34 @@ final class AccountingTest extends TestCase
 
         $this->get('/admin/transactions?month=2024-08')->assertOk()
             ->assertSee('Bayaran air')->assertSee('Bayaran alat tulis')->assertSee('Penyata Bulanan (PDF)');
-        $this->get('/admin/reports/monthly-statement?month=2024-08&account='.Books::BANK)->assertOk()
-            ->assertViewHas('closing', -4000)
-            ->assertSee('data-document-download="Penyata-Bulanan-2024-08-Bank"', false);
+        $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
+            ->assertViewHas('closing', -8000)
+            ->assertSee('data-document-download="Penyata-Bulanan-2024-08"', false);
+    }
+
+    public function test_named_bank_accounts_track_qr_receipts_and_do_not_count_internal_transfers_as_income(): void
+    {
+        $this->actingAs($this->admin());
+        $this->patch('/admin/bank-accounts/1100', ['name' => 'Maybank Tabung Am'])->assertRedirect('/admin/bank-accounts');
+        $this->post('/admin/bank-accounts', ['name' => 'Bank Islam Program'])->assertRedirect('/admin/bank-accounts');
+        $bank = Books::bankAccounts()->where('name', 'Bank Islam Program')->value('code');
+        $this->assertNotNull($bank);
+
+        $notes = str_repeat('Kutipan ini diperuntukkan bagi program komuniti. ', 8);
+        $form = ['request_id' => (string) Str::uuid(), 'party' => 'Penderma', 'day' => '2024-08-02', 'amount' => '100.00',
+            'category' => '4100', 'purpose' => 'Sumbangan program', 'notes' => $notes, 'account' => $bank, 'method' => 'qr'];
+        $this->postJson('/admin/workspace/receipt', [...$form, 'method' => 'cash'])->assertUnprocessable();
+        $receipt = $this->postJson('/admin/workspace/receipt', $form)->assertOk()->json('url');
+        $this->get($receipt)->assertOk()->assertSee('Bank Islam Program')->assertSee(trim($notes))
+            ->assertSee('Cetak melintang (A4)')->assertSee('Cetak resit gulung')->assertSee('Jazakumullahu khairan');
+        app(Journal::class)->post('2024-08-05', 'Alih ke akaun operasi', [
+            ['account_code' => Books::BANK, 'debit' => 2000, 'credit' => 0],
+            ['account_code' => $bank, 'debit' => 0, 'credit' => 2000],
+        ], 'manual');
+
+        $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
+            ->assertSee('Maybank Tabung Am')->assertSee('Bank Islam Program')->assertSee('Kod QR')->assertSee('Pindahan dalaman')
+            ->assertViewHas('entries', fn ($entries) => $entries->pluck('received')->all() === [10000, 0])
+            ->assertViewHas('closing', 10000);
     }
 }
