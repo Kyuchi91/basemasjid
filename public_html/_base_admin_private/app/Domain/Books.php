@@ -307,6 +307,31 @@ final class Books
             ->get();
     }
 
+    public function monthlyStatement(string $account, string $from, string $to): array
+    {
+        return DB::transaction(function () use ($account, $from, $to) {
+            $lines = DB::table('journal_lines as line')
+                ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
+                ->where('line.account_code', $account);
+            $opening = (int) (clone $lines)->where('entry.posted_on', '<', $from)
+                ->sum(DB::raw('line.debit - line.credit'));
+            $entries = $lines->whereBetween('entry.posted_on', [$from, $to])
+                ->groupBy('entry.id', 'entry.posted_on', 'entry.memo')
+                ->orderBy('entry.posted_on')->orderBy('entry.id')
+                ->select('entry.posted_on', 'entry.memo')
+                ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid')
+                ->get();
+
+            $closing = $opening;
+            foreach ($entries as $entry) {
+                $closing += (int) $entry->received - (int) $entry->paid;
+                $entry->balance = $closing;
+            }
+
+            return compact('opening', 'entries', 'closing');
+        });
+    }
+
     public function journalRows()
     {
         return DB::table('journal_lines as line')

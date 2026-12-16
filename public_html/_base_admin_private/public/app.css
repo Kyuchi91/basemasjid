@@ -29,7 +29,7 @@
 .book-line { padding: 8px 0; }
 .book-line > label:first-child { flex: 2 1 165px; min-width: 0; }
 .book-line > label:not(:first-child) { flex: 1 1 104px; min-width: 0; }
-.book-form input, .book-form select, .book-form textarea, .book-fields input {
+.book-form input, .book-form select, .book-form textarea, .book-fields input, .book-fields select {
     width: 100%; min-width: 0; min-height: 42px; margin-top: 3px; color: var(--text); font: inherit;
     background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 7px 9px;
 }
@@ -43,6 +43,8 @@
 .book-table thead { border-bottom: 1px solid var(--line); }
 .book-table th[scope="row"] { background: none; }
 .book-report .book-table th:last-child, .book-report .book-table td:last-child { text-align: right; }
+.book-statement th:nth-child(n+3), .book-statement td:nth-child(n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.book-statement td:first-child { white-space: nowrap; }
 .book-total { font-weight: 800; }
 .book-message { margin: 0; }
 .book-message.error { border-color: #b74848; }
@@ -64,10 +66,14 @@
     .book-menu { display: block; margin-right: auto; }
     .book-bonsai { display: none; }
 }
+@media screen and (max-width: 600px) {
+    .book-statement table { min-width: 480px; }
+}
 @media print {
     .book-side, .book-top, .book-message, .no-print { display: none !important; }
     .book-shell, .book-grid, .book-main { display: block; padding: 0; }
     .book-main .panel { background: none; box-shadow: none; margin: 12px 0; break-inside: auto; }
     .book-table { overflow: visible; }
     .book-report { break-inside: avoid; }
+    .book-statement tr { break-inside: avoid; }
 }

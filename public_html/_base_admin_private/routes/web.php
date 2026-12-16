@@ -46,6 +46,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/accounts', [AccountingController::class, 'accounts'])->name('accounts');
         Route::post('/accounts', [AccountingController::class, 'addAccount'])->name('accounts.add');
         Route::get('/reports', [AccountingController::class, 'reports'])->name('reports');
+        Route::get('/reports/monthly-statement', [AccountingController::class, 'monthlyStatement'])->name('reports.monthly-statement');
         Route::get('/pos-staff', [StallPosController::class, 'staff'])->name('pos.staff');
         Route::post('/pos-staff', [StallPosController::class, 'createStaff'])->name('pos.staff.create');
         Route::post('/pos-staff/{id}/access', [StallPosController::class, 'setStaffAccess'])->whereNumber('id')->name('pos.staff.access');

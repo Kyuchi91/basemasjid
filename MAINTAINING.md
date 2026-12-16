@@ -1,4 +1,4 @@
-# Maintaining Base Admin V1.1.0
+# Maintaining Base Masjid v1.0.0
 
 The app is Laravel and SQLite with Blade and plain JavaScript. `public_html/_base_admin_private` contains server code, migrations, and tests. `public_html/workspace` contains the dashboard assets. The build identifier in `config/app.php` is used to refresh cached assets.
 

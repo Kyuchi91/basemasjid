@@ -1,4 +1,4 @@
-/* Base Admin styles. Themes are CSS variables on [data-theme=...]; print/A4 rules are at the bottom. */
+/* Base Masjid styles. Themes are CSS variables on [data-theme=...]; print/A4 rules are at the bottom. */
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}

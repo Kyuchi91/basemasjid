@@ -1,10 +1,10 @@
-# Base Admin Accounting
+# Base Masjid
 
-A Laravel 13 and JavaScript application for one business per installation. This version uses MYR, SQLite, and the original Base Admin pixel art. The frontend uses Blade templates and plain JavaScript, so it has no frontend build step.
+A Laravel 13 and JavaScript application for one masjid or surau per installation. This version uses MYR, SQLite, and the original pixel art. The frontend uses Blade templates and plain JavaScript, so it has no frontend build step.
 
 ## Run locally
 
-Use PHP 8.3 or newer with the Laravel extensions and PDO SQLite enabled, and install Composer 2. Open a terminal inside the extracted `base-admin-laravel` folder and run:
+Use PHP 8.3 or newer with the Laravel extensions and PDO SQLite enabled, and install Composer 2. Open a terminal inside `public_html/_base_admin_private` and run:
 
 ```sh
 composer install

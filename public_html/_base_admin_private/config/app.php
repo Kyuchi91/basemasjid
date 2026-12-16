@@ -1,8 +1,8 @@
 <?php
 
 return [
-    'name' => env('APP_NAME', 'Base Admin'),
-    'asset_revision' => 'v1.1.0',
+    'name' => env('APP_NAME', 'Base Masjid'),
+    'asset_revision' => 'v1.0.0',
     'env' => env('APP_ENV', 'production'),
     'debug' => (bool) env('APP_DEBUG', false),
     'url' => env('APP_URL', 'http://localhost:8000'),

@@ -18,7 +18,11 @@
         $credits = $rows->sum(fn ($row) => max(0, -$row->balance));
     @endphp
     <div class="book-heading"><div><h1>Reports</h1><p class="sub">{{ $branding['company'] }} · MYR</p></div>
-        <button class="btn alt no-print" type="button" data-print>Print reports</button></div>
+        <div class="book-actions no-print">
+            <a class="btn alt" href="{{ route('reports.monthly-statement') }}">Monthly statement</a>
+            <button class="btn alt" type="button" data-print>Print reports</button>
+        </div>
+    </div>
     <section class="panel no-print">
         <form action="{{ route('reports') }}" method="get" class="book-fields">
             <label>Profit and loss start date<input name="from" type="date" value="{{ $from }}"></label>

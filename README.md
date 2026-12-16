@@ -1,8 +1,10 @@
-# Base Admin Accounting V1.1.0
+# Base Masjid v1.0.0
 
-A PHP and JavaScript accounting app for one business per installation. It includes invoices, quotations, Quick Sale, customer receipts, purchases, daily wages, accounting reports, and SQLite backup downloads.
+A PHP and JavaScript accounting app for one masjid or surau per installation. It includes invoices, quotations, Quick Sale, customer receipts, purchases, daily wages, accounting reports, and SQLite backup downloads.
 
-V1.1.0 adds an icon-based mobile workspace. The launcher opens Quick Sale, invoice, quotation, and purchase forms directly. Users can switch to the full dashboard.
+Open **Laporan → Penyata Bulanan** to view or print a monthly bank or cash statement with opening, running, and closing balances.
+
+The mobile workspace uses an icon-based launcher. The launcher opens Quick Sale, invoice, quotation, and purchase forms directly. Users can switch to the full dashboard.
 
 - [Hostinger installation and upgrades](INSTALL-HOSTINGER.md)
 - [Development and future modules](MAINTAINING.md)

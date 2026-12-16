@@ -25,7 +25,7 @@ final class BackupController
                 'Cache-Control' => 'private, no-store',
                 'X-Content-Type-Options' => 'nosniff',
             ], public: false, autoLastModified: false);
-            return $download->setContentDisposition('attachment', 'base-admin-backup-'.now()->format('Y-m-d-His').'.sqlite')
+            return $download->setContentDisposition('attachment', 'base-masjid-backup-'.now()->format('Y-m-d-His').'.sqlite')
                 ->deleteFileAfterSend();
         } catch (Throwable $error) {
             @unlink($snapshot);

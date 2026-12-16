@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Domain\Books;
+use App\Domain\Journal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase;
@@ -126,5 +127,38 @@ final class AccountingTest extends TestCase
         $this->assertSame(3510, (int) $rows[1000]->activity);
         $this->assertSame(13510, (int) $rows[1000]->balance);
         $this->get('/admin/reports?from=2025-02-01&to=2025-02-28')->assertOk()->assertSee('35.10')->assertSee('135.10');
+    }
+
+    public function test_monthly_statement_carries_balances_and_shows_only_the_selected_account(): void
+    {
+        $url = '/admin/reports/monthly-statement?month=2024-02';
+        $this->get($url)->assertRedirect('/admin/login');
+        $this->actingAs($this->admin());
+
+        $journal = app(Journal::class);
+        $post = function (string $day, string $memo, string $debit, string $credit, int $amount) use ($journal) {
+            $journal->post($day, $memo, [
+                ['account_code' => $debit, 'debit' => $amount, 'credit' => 0],
+                ['account_code' => $credit, 'debit' => 0, 'credit' => $amount],
+            ], 'manual');
+        };
+        $post('2024-01-31', 'Prior month deposit', Books::BANK, Books::SALES, 10000);
+        $post('2024-02-29', 'Utility payment', Books::PURCHASES, Books::BANK, 1275);
+        $post('2024-02-01', 'Friday collection', Books::BANK, Books::SALES, 3500);
+        $post('2024-02-29', 'Cash donation', Books::CASH, Books::SALES, 2000);
+        $post('2024-03-01', 'Next month deposit', Books::BANK, Books::SALES, 500);
+
+        $this->get($url)->assertOk()
+            ->assertViewHas('opening', 10000)
+            ->assertViewHas('entries', fn ($entries) => $entries->pluck('balance')->all() === [13500, 12225])
+            ->assertViewHas('closing', 12225)
+            ->assertSeeInOrder(['Baki Awal', 'Friday collection', 'Utility payment', 'Baki Akhir'])
+            ->assertDontSee('Prior month deposit')->assertDontSee('Cash donation')->assertDontSee('Next month deposit');
+        $this->get($url.'&account='.Books::CASH)->assertOk()
+            ->assertViewHas('opening', 0)->assertViewHas('closing', 2000)
+            ->assertSee('Cash donation')->assertDontSee('Friday collection');
+        $this->get('/admin/reports/monthly-statement?month=2024-04')->assertOk()
+            ->assertViewHas('opening', 12725)->assertViewHas('closing', 12725)
+            ->assertSee('Tiada transaksi untuk bulan ini.');
     }
 }

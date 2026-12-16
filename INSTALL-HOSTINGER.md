@@ -1,8 +1,8 @@
-# Base Admin Accounting V1.1.0
+# Base Masjid v1.0.0
 
-This is the V1.1.0 release for a dedicated Hostinger PHP site or subdomain. Each business gets its own installation and SQLite database. For a source checkout, install the production dependencies with `composer install --no-dev --optimize-autoloader` inside `public_html/_base_admin_private` before uploading. Use PHP 8.3 or newer with PDO SQLite for both the website and SSH. No frontend build is required.
+This is the v1.0.0 release for a dedicated Hostinger PHP site or subdomain. Each masjid or surau gets its own installation and SQLite database. For a source checkout, install the production dependencies with `composer install --no-dev --optimize-autoloader` inside `public_html/_base_admin_private` before uploading. Use PHP 8.3 or newer with PDO SQLite for both the website and SSH. No frontend build is required.
 
-V1.1.0 adds an icon-based mobile workspace. The launcher opens Quick Sale, invoice, quotation, and purchase forms directly. Users can switch to the full dashboard.
+The mobile workspace uses an icon-based launcher. The launcher opens Quick Sale, invoice, quotation, and purchase forms directly. Users can switch to the full dashboard.
 
 ## Upgrade an existing installation
 
@@ -64,9 +64,9 @@ Open `/admin/mobile` or choose **Mobile view** from the regular dashboard. Tap a
 
 Open **Settings → Payment QR code**, upload the PNG or JPEG from your payment provider, and click **Save settings**. The saved image appears on both paid and unpaid invoices, including when printed. Remove or replace it in the same setting. Open a test invoice and check that the printed code scans to the intended payment destination.
 
-## Add Base Admin to an Android home screen
+## Add Base Masjid to an Android home screen
 
-Open `/admin` in Chrome and use **Add to Home screen** or **Install** from the browser menu. Remove and recreate older shortcuts to pick up the Base Admin castle icon. The launcher uses the built-in Base Admin logo.
+Open `/admin` in Chrome and use **Add to Home screen** or **Install** from the browser menu. Remove and recreate older shortcuts to pick up the Base Masjid castle icon. The launcher uses the built-in Base Masjid logo.
 
 If you use a custom landing page and also want installation from there, add these links inside its `<head>`:
 

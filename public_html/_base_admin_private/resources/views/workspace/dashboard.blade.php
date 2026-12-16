@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Base Admin</title>
+<title>{{ config('app.name') }}</title>
 <script>
 (() => {
     const root = document.documentElement;
@@ -61,7 +61,7 @@
   <main class="main">
     @if ($mobile)
     <header class="mobile-workspace-header no-print">
-      <a class="mobile-workspace-brand" href="#launcher"><img data-i="castle" alt=""> <span>Base Admin</span></a>
+      <a class="mobile-workspace-brand" href="#launcher"><img data-i="castle" alt=""> <span>{{ config('app.name') }}</span></a>
       <a class="workspace-switch" href="{{ route('home', ['layout' => 'full']) }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H4zM8 20h8m-4-4v4"/></svg>
         <span>Full view</span>

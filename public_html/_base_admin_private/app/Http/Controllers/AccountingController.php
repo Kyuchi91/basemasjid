@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Books;
 use App\Domain\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -232,6 +233,25 @@ final class AccountingController
         $to = $dates['to'];
         $rows = $this->books->reports($from, $to);
         return $this->page('reports', compact('from', 'to', 'rows'));
+    }
+
+    public function monthlyStatement(Request $request): View
+    {
+        $filters = Validator::make([
+            'month' => $request->query('month', today()->format('Y-m')),
+            'account' => $request->query('account', Books::BANK),
+        ], [
+            'month' => ['required', 'date_format:Y-m'],
+            'account' => ['required', Rule::in(array_keys(self::CASH_ACCOUNTS))],
+        ])->validate();
+        $month = $filters['month'];
+        $account = $filters['account'];
+        $period = CarbonImmutable::createFromFormat('!Y-m', $month, config('app.timezone'));
+        $from = $period->toDateString();
+        $to = $period->endOfMonth()->toDateString();
+        $statement = $this->books->monthlyStatement($account, $from, $to);
+
+        return $this->page('monthly-statement', compact('month', 'account', 'from', 'to') + $statement);
     }
 
     public function export(): StreamedResponse

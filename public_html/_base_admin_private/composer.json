@@ -1,6 +1,6 @@
 {
-    "name": "base-admin/accounting",
-    "description": "Single-business MYR bookkeeping for Base Admin",
+    "name": "base-masjid/accounting",
+    "description": "MYR bookkeeping for Base Masjid",
     "type": "project",
     "require": {
         "php": "^8.3",
