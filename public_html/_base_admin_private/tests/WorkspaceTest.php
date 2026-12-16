@@ -58,9 +58,15 @@ final class WorkspaceTest extends TestCase
         $template = ['style' => 'banner', 'accent' => '#f5a30b', 'logo' => true, 'bank' => true,
             'disc' => false, 'myi' => false, 'comp' => true, 'days' => 7, 'sst' => 6, 'terms' => 'Pay promptly'];
         $this->postJson($path.'settings', [
-            'theme' => 'forest', 'lang' => 'ms', 'co' => ['name' => 'Test Company'], 'budget' => '150.00',
+            'theme' => 'apricot', 'lang' => 'ms', 'co' => ['name' => 'Test Company'], 'budget' => '150.00',
             'tpl' => ['q' => $template, 'i' => $template], 'notify' => ['email' => true, 'push' => false],
         ])->assertOk();
+        $this->getJson($path.'data')->assertOk()->assertJsonPath('settings.theme', 'apricot');
+        $this->getJson('/admin/reports/monthly-statement')->assertOk()
+            ->assertJsonPath('theme', 'apricot')
+            ->assertJsonPath('motif', '/art/statement-zellige.svg?v='.config('app.asset_revision'));
+        $this->get('/admin/reports/monthly-statement')->assertOk()->assertSee('data-theme="apricot"', false);
+
         $this->postJson($path.'customer', ['name' => 'Customer A', 'email' => 'cust@example.com'])->assertOk();
         $product = $this->postJson($path.'product', ['name' => 'A product', 'price' => '25.00', 'stock' => 5])
             ->assertOk()->json('id');

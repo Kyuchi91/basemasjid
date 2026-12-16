@@ -15,6 +15,8 @@ final class StatementPdf
 
         return $statement + [
             'mosque' => $branding['company'],
+            'theme' => $branding['theme'] ?? 'sakura',
+            'motif' => '/art/statement-zellige.svg?v='.config('app.asset_revision'),
             'logo' => ($workspace['logo'] ?? null) ?: asset('art/mosque.png'),
             'particulars' => array_values(array_filter([
                 empty($details['reg']) ? null : 'No. pendaftaran '.$details['reg'],

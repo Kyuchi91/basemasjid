@@ -251,14 +251,14 @@ async function downloadDocumentPdf(source, filename, button) {
     }
 }
 
-async function statementLogo(source) {
+async function statementImage(source, maxSize = 240) {
     if (!source) return null;
     try {
         const image = new Image();
         image.src = source;
         await image.decode();
         if (!image.naturalWidth || !image.naturalHeight) return null;
-        const scale = Math.min(1, 240 / Math.max(image.naturalWidth, image.naturalHeight));
+        const scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -269,7 +269,54 @@ async function statementLogo(source) {
     }
 }
 
-function buildStatementPdf(pdf, statement, logo) {
+const statementPalettes = {
+    sakura: {
+        accent: '#20594B', ink: '#193A31', muted: '#496057', rule: '#B9D0C4',
+        wash: '#EEF6F1', header: '#DFEDE4', stripe: '#F8FBF9', tiles: ['#3E7964', '#7AAE98', '#C3A66F'],
+    },
+    forest: {
+        accent: '#465B38', ink: '#2C3825', muted: '#566448', rule: '#BFCCB0',
+        wash: '#F2F5E9', header: '#E4ECD6', stripe: '#F9FAF6', tiles: ['#617B4B', '#91A673', '#C6A77B'],
+    },
+    sunset: {
+        accent: '#795637', ink: '#3E3024', muted: '#6B5846', rule: '#D7C4AA',
+        wash: '#F8F0E4', header: '#ECDFCB', stripe: '#FCF8F1', tiles: ['#9A714D', '#B69367', '#C9AD84'],
+    },
+    violet: {
+        accent: '#345C6B', ink: '#233A47', muted: '#4B606B', rule: '#BDCFD6',
+        wash: '#EEF4F6', header: '#E0EDF0', stripe: '#F8FBFC', tiles: ['#456F80', '#78A4A5', '#BB9E67'],
+    },
+    apricot: {
+        accent: '#81482D', ink: '#422C24', muted: '#705443', rule: '#DEBEA9',
+        wash: '#FFF1E6', header: '#FAE2D0', stripe: '#FDF8F4', tiles: ['#AE6747', '#D58E67', '#E7AE8C'],
+    },
+};
+
+function statementPalette(theme) {
+    return Object.hasOwn(statementPalettes, theme) ? statementPalettes[theme] : statementPalettes.sakura;
+}
+
+async function statementMotif(source, tiles) {
+    if (!source) return null;
+    try {
+        const response = await fetch(source);
+        if (!response.ok) return null;
+        let svg = await response.text();
+        ['#01445D', '#50B498', '#E75D5F'].forEach((fill, index) => {
+            svg = svg.replaceAll(fill, tiles[index]);
+        });
+        const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+        try {
+            return await statementImage(url, 440);
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    } catch {
+        return null;
+    }
+}
+
+function buildStatementPdf(pdf, statement, logo, motif) {
     const title = statement.title ?? 'Penyata Bulanan';
     const scoped = statement.scope === 'income' || statement.scope === 'expense';
     const income = statement.scope === 'income';
@@ -282,10 +329,7 @@ function buildStatementPdf(pdf, statement, logo) {
     const right = pageWidth - margin;
     const width = right - margin;
     const bottom = pageHeight - 22;
-    const green = '#20594B';
-    const ink = '#18382F';
-    const muted = '#4B6259';
-    const rule = '#BDCFC6';
+    const { accent, ink, muted, rule, wash, header, stripe } = statementPalette(statement.theme);
     const rowFont = 8.5;
     const lineHeight = 4.15;
     const padding = 2.15;
@@ -321,50 +365,56 @@ function buildStatementPdf(pdf, statement, logo) {
 
     function pageHeader(withTable, continued = false) {
         if (continued) pdf.addPage();
-        const top = 16;
-        const left = logo ? margin + 21 : margin;
-        pdf.setFillColor(green);
-        pdf.rect(margin, 11, width, 1.4, 'F');
+        const top = 12;
+        const left = margin + (logo ? 28 : 7);
+        const motifScale = motif ? Math.min((continued ? 31 : 45) / motif.width, (continued ? 24 : 34) / motif.height) : 0;
+        const motifWidth = motif ? motif.width * motifScale : 0;
+        const motifHeight = motif ? motif.height * motifScale : 0;
+        const textWidth = right - motifWidth - left - 5;
+        font(continued ? 12 : 13.4, true);
+        const name = wrap(statement.mosque, textWidth);
+        font(8.5, false, muted);
+        const particulars = continued ? [] : wrap(statement.particulars, textWidth);
+        const mastheadHeight = Math.max(continued ? 24 : 34, 12 + name.length * 5.1 + particulars.length * 3.8);
+        pdf.setFillColor(wash);
+        pdf.rect(margin, top, width, mastheadHeight, 'F');
+        if (motif) pdf.addImage(motif.data, 'PNG', right - motifWidth, top, motifWidth, motifHeight, 'statement-motif');
+        pdf.setFillColor(accent);
+        pdf.rect(margin, top, 1.4, mastheadHeight, 'F');
+
         if (logo) {
             const scale = Math.min(17 / logo.width, 17 / logo.height);
-            pdf.addImage(logo.data, 'PNG', margin, top, logo.width * scale, logo.height * scale);
+            pdf.addImage(logo.data, 'PNG', margin + 6, top + 5, logo.width * scale, logo.height * scale);
         }
 
-        font(12.5, true);
-        const name = wrap(statement.mosque, 108 - left);
-        let detailsY = top + 3;
+        font(continued ? 12 : 13.4, true);
+        let detailsY = top + 8.7;
         for (const line of name) {
             pdf.text(line, left, detailsY);
-            detailsY += 5.5;
+            detailsY += 5.1;
         }
         font(8.5, false, muted);
-        if (!continued) {
-            for (const line of wrap(statement.particulars, 108 - left)) {
-                pdf.text(line, left, detailsY);
-                detailsY += 3.9;
-            }
+        for (const line of particulars) {
+            pdf.text(line, left, detailsY);
+            detailsY += 3.8;
         }
 
-        font(17, true, green);
-        pdf.text(title, right, top + 4.5, { align: 'right' });
-        font(9, false, muted);
-        pdf.text(annual ? 'Laporan Kewangan Masjid' : friday ? 'Kutipan Mengikut Minggu' : 'Aliran Tunai Masjid', right, top + 10, { align: 'right' });
-        font(8, true);
-        pdf.text('TEMPOH PENYATA', right, top + 17, { align: 'right' });
-        font(9);
-        pdf.text(statement.period, right, top + 22, { align: 'right' });
-        y = Math.max(detailsY, top + 25) + 3;
-        pdf.setDrawColor(rule);
-        pdf.line(margin, y, right, y);
-        y += 4;
+        y = top + mastheadHeight + 9;
+        font(continued ? 15 : 18, true, accent);
+        pdf.text(title, margin, y);
+        font(8, true, muted);
+        pdf.text('TEMPOH PENYATA', right, y - 4, { align: 'right' });
+        font(9.5);
+        pdf.text(statement.period, right, y, { align: 'right' });
+        y += 5;
         if (!withTable) return;
 
-        pdf.setFillColor(green);
+        pdf.setFillColor(accent);
         pdf.rect(margin, y, width, 7, 'F');
         font(9, true, '#FFFFFF');
         pdf.text(tableTitle + (continued ? '  (SAMBUNGAN)' : ''), margin + 3, y + 4.7);
         y += 7;
-        pdf.setFillColor('#E2EEE8');
+        pdf.setFillColor(header);
         pdf.rect(margin, y, width, 7, 'F');
         font(8, true);
         columns.forEach((column, index) => pdf.text(headers[index], column.x + (column.numeric ? column.size - padding : padding), y + 4.6,
@@ -385,7 +435,7 @@ function buildStatementPdf(pdf, statement, logo) {
             const visible = Math.min(lines - start, Math.floor((bottom - y - 2 * padding) / lineHeight));
             const height = visible * lineHeight + 2 * padding;
             if (emphasis || alternate) {
-                pdf.setFillColor(emphasis ? '#EAF3EE' : '#F6F9F7');
+                pdf.setFillColor(emphasis ? wash : stripe);
                 pdf.rect(margin, y, width, height, 'F');
             }
             font(rowFont, emphasis);
@@ -480,9 +530,13 @@ async function downloadStatementPdf(button) {
         }
         const filename = statement.filename || button.dataset.statementDownload;
         if (!filename) throw new Error('Statement filename missing.');
-        const [, logo] = await Promise.all([loadDocumentLibrary('jspdf-4.2.1'), statementLogo(statement.logo)]);
+        const [, logo, motif] = await Promise.all([
+            loadDocumentLibrary('jspdf-4.2.1'),
+            statementImage(statement.logo),
+            statementMotif(statement.motif, statementPalette(statement.theme).tiles),
+        ]);
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
-        buildStatementPdf(pdf, statement, logo);
+        buildStatementPdf(pdf, statement, logo, motif);
         pdf.save(filename + '.pdf');
         if (status) status.textContent = '';
     } catch {

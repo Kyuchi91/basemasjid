@@ -12,7 +12,7 @@ Object.assign(MS, {
     'Treasurer overview': 'Ringkasan Bendahari', 'Mosque logo': 'Logo masjid', 'Mosque details': 'Maklumat masjid',
     'Mosque or surau name': 'Nama masjid atau surau', 'Shown on receipts and payment vouchers.': 'Dipaparkan pada resit dan baucar bayaran.',
     'Registration number (optional)': 'Nombor pendaftaran (pilihan)', 'Use theme': 'Guna tema',
-    'Emerald': 'Zamrud', 'Olive': 'Zaitun', 'Sandstone': 'Batu Pasir', 'Midnight': 'Biru Malam',
+    'Emerald': 'Zamrud', 'Olive': 'Zaitun', 'Sandstone': 'Batu Pasir', 'Midnight': 'Biru Malam', 'Apricot': 'Jingga Lembut',
     'e.g. Masjid Al-Hidayah': 'cth. Masjid Al-Hidayah',
 
     'Mobile view': 'Paparan mudah alih', 'Full view': 'Paparan penuh', 'Main menu': 'Menu utama',

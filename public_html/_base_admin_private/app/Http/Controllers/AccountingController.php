@@ -23,14 +23,12 @@ final class AccountingController
 {
     public function __construct(private readonly Books $books) {}
 
-    private const THEMES = ['sakura' => 'Emerald', 'forest' => 'Olive', 'sunset' => 'Sandstone', 'violet' => 'Midnight'];
-
     private function page(string $view, array $data = []): View
     {
         $data['branding'] ??= $this->branding();
 
         return view($view, $data + [
-            'themes' => self::THEMES,
+            'themes' => config('app.themes'),
             'cashAccounts' => Books::cashAccounts()->orderBy('code')->pluck('name', 'code')->all(),
             'today' => today()->toDateString(),
         ]);
@@ -469,7 +467,7 @@ final class AccountingController
     {
         $data = $request->validate([
             'company' => ['required', 'string', 'max:100'],
-            'theme' => ['required', Rule::in(array_keys(self::THEMES))],
+            'theme' => ['required', Rule::in(array_keys(config('app.themes')))],
             'footer' => ['nullable', 'string', 'max:300'],
         ]);
         DB::table('settings')->upsert([

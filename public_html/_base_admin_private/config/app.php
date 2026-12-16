@@ -3,7 +3,14 @@
 return [
     'name' => env('APP_NAME', 'Base Masjid'),
     'version' => 'v1.0.0',
-    'asset_revision' => 'v1.0.0-12',
+    'asset_revision' => 'v1.0.0-13',
+    'themes' => [
+        'sakura' => 'Emerald',
+        'forest' => 'Olive',
+        'sunset' => 'Sandstone',
+        'violet' => 'Midnight',
+        'apricot' => 'Apricot',
+    ],
     'env' => env('APP_ENV', 'production'),
     'debug' => (bool) env('APP_DEBUG', false),
     'url' => env('APP_URL', 'http://localhost:8000'),

@@ -525,7 +525,7 @@ final class WorkspaceController
     private function saveSettings(Request $request): array
     {
         $rules = [
-            'theme' => ['required', Rule::in(['sakura', 'forest', 'sunset', 'violet'])],
+            'theme' => ['required', Rule::in(array_keys(config('app.themes')))],
             'lang' => ['required', Rule::in(['en', 'ms'])], 'logo' => $this->imageRules(),
             'payment_qr' => $this->documentImageRules('payment QR image'),
             'receipt_print_logo' => $this->documentImageRules('receipt print logo'),

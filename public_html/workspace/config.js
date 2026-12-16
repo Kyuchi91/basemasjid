@@ -1,6 +1,6 @@
 /* config.js — App constants: themes, navigation, sample series, financial settings, statutory payroll rates. */
 
-const THEMES = { sakura: ['Emerald', '#b69353'], forest: ['Olive', '#c7ce93'], sunset: ['Sandstone', '#9a6036'], violet: ['Midnight', '#e2bd76'] };
+const THEMES = { sakura: ['Emerald', '#b69353'], forest: ['Olive', '#c7ce93'], sunset: ['Sandstone', '#9a6036'], violet: ['Midnight', '#e2bd76'], apricot: ['Apricot', '#f3c09c'] };
 
 const TRANSACTIONS_URL = '/admin/transactions';
 const MONTHLY_STATEMENT_URL = '/admin/reports/monthly-statement';
