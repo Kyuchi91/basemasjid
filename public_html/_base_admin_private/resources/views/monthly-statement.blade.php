@@ -9,17 +9,12 @@
         $money = fn ($sen) => \App\Domain\Money::decimal((int) $sen, true);
         $date = fn ($day) => \Carbon\CarbonImmutable::parse($day)->format('d/m/Y');
         $filename = 'Penyata-Bulanan-'.$month;
-        $workspace = json_decode($branding['workspace'] ?? '{}', true) ?? [];
-        $details = $workspace['co'] ?? [];
-        $logo = ($workspace['logo'] ?? null) ?: asset('art/mosque.png');
-        $signers = json_decode($branding['statement_signatories'] ?? '{}', true) ?? [];
     @endphp
     <div class="book-heading no-print" lang="ms">
         <a class="btn alt" href="{{ route('transactions', ['month' => $month]) }}">Kembali ke Transaksi</a>
         <div class="book-actions">
-            <button class="btn" type="button" data-document-download="{{ $filename }}">Muat Turun PDF (A4)</button>
-            <button class="btn alt" type="button" data-document-print="{{ $filename }}">Cetak</button>
-            <a class="btn alt" href="{{ route('settings.statement-signatures') }}">Tandatangan Penyata</a>
+            <button class="btn" type="button" data-statement-download="{{ $filename }}">Muat Turun PDF (A4)</button>
+            <button class="btn alt" type="button" data-print>Cetak</button>
         </div>
     </div>
     <section class="panel no-print" lang="ms">
@@ -28,25 +23,12 @@
             <button class="btn" type="submit">Papar Penyata</button>
         </form>
     </section>
-    <article class="book-invoice book-statement statement-document official-statement" aria-label="Penyata Bulanan" lang="ms">
-        <header class="official-statement-header">
-            <div class="statement-mosque">
-                <img class="statement-logo" src="{{ $logo }}" alt="" width="64" height="64">
-                <div>
-                    <strong>{{ $branding['company'] }}</strong>
-                    @if (!empty($details['reg']))<p>No. pendaftaran {{ $details['reg'] }}</p>@endif
-                    @if (!empty($details['addr']))<p class="statement-address">{{ $details['addr'] }}</p>@endif
-                    @if (!empty($details['phone']))<p>Tel. {{ $details['phone'] }}</p>@endif
-                    @if (!empty($details['email']))<p>{{ $details['email'] }}</p>@endif
-                    @if (!empty($details['web']))<p>{{ $details['web'] }}</p>@endif
-                </div>
-            </div>
-            <div class="statement-title">
-                <h1>Penyata Bulanan</h1>
-                <p>Aliran Tunai Masjid</p>
-                <dl><div><dt>Tempoh Penyata</dt><dd>{{ $date($from) }} – {{ $date($to) }}</dd></div></dl>
-            </div>
-        </header>
+    <article class="panel book-invoice book-statement statement-document" aria-label="Butiran penyata" lang="ms">
+        <header class="book-heading statement-header"><div>
+            <p class="sub">{{ $branding['company'] }}</p>
+            <h1>Penyata Bulanan</h1>
+            <p class="sub">{{ $date($from) }} – {{ $date($to) }}</p>
+        </div></header>
         <div class="book-table" tabindex="0" role="region" aria-label="Jadual transaksi">
             <table>
                 <thead>
@@ -54,21 +36,19 @@
                         <th scope="col" class="statement-amount">Masuk (RM)</th><th scope="col" class="statement-amount">Keluar (RM)</th><th scope="col" class="statement-amount">Baki (RM)</th></tr>
                 </thead>
                 <tbody>
-                    <tr class="book-total statement-opening"><td>{{ $date($from) }}</td><th scope="row" colspan="4">Baki Awal</th><td class="statement-amount">{{ $money($opening) }}</td></tr>
+                    <tr class="book-total"><td>{{ $date($from) }}</td><th scope="row" colspan="4">Baki Awal</th><td class="statement-amount">{{ $money($opening) }}</td></tr>
                     @forelse ($entries as $entry)
                         <tr>
                             <td>{{ $date($entry->posted_on) }}</td>
                             <td>{{ $entry->memo }}
                                 @if ($entry->party)<br><small>{{ $entry->party }}</small>@endif
                                 @if ($entry->categories)<br><small class="sub">{{ $entry->categories }}</small>@endif
-                                @if ($entry->payment_reference)<br><small>Ruj. {{ $entry->payment_reference }}</small>@endif
                             </td>
                             <td>
                                 @foreach ($entry->accounts as $account)
                                     <div>{{ $account->account_code === \App\Domain\Books::CASH ? 'Tunai' : $account->account_name }}
                                         @if ($entry->accounts->count() > 1)
-                                            @if ($account->received)<small>+{{ $money($account->received) }}</small>@endif
-                                            @if ($account->paid)<small>−{{ $money($account->paid) }}</small>@endif
+                                            <small>({{ $account->received ? '+'.$money($account->received) : '−'.$money($account->paid) }})</small>
                                         @endif
                                     </div>
                                 @endforeach
@@ -81,28 +61,13 @@
                     @empty
                         <tr><td colspan="6">Tiada transaksi untuk bulan ini.</td></tr>
                     @endforelse
-                    <tr class="book-total statement-closing"><td>{{ $date($to) }}</td><th scope="row" colspan="2">Baki Akhir</th>
+                    <tr class="book-total"><td>{{ $date($to) }}</td><th scope="row" colspan="2">Baki Akhir</th>
                         <td class="statement-amount">{{ $money($entries->sum('received')) }}</td>
                         <td class="statement-amount">{{ $money($entries->sum('paid')) }}</td><td class="statement-amount">{{ $money($closing) }}</td></tr>
                 </tbody>
             </table>
         </div>
-        <p class="statement-note">Baki merangkumi tunai dan semua akaun bank masjid. Pindahan dalaman dipaparkan pada akaun yang terlibat.</p>
-        <footer class="statement-approval" aria-label="Pengesahan penyata">
-            <section class="statement-signature">
-                <h2>Disediakan oleh</h2>
-                <div class="signature-line">Tandatangan</div>
-                @if (!empty($signers['treasurer_name']))<strong>{{ $signers['treasurer_name'] }}</strong>@endif
-                <p>{{ $signers['treasurer_position'] ?? 'Bendahari' }}</p>
-                <p>{{ $branding['company'] }}</p>
-            </section>
-            <section class="statement-signature">
-                <h2>Disahkan oleh</h2>
-                <div class="signature-line">Tandatangan</div>
-                @if (!empty($signers['chairperson_name']))<strong>{{ $signers['chairperson_name'] }}</strong>@endif
-                <p>{{ $signers['chairperson_position'] ?? 'Pengerusi' }}</p>
-                <p>{{ $branding['company'] }}</p>
-            </section>
-        </footer>
+        <p class="sub">Baki merangkumi semua akaun tunai dan bank. Pindahan dalaman ditunjukkan pada akaun yang terlibat.</p>
     </article>
+    @include('monthly-statement-pdf-data')
 @endsection

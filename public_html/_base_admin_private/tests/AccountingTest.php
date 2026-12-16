@@ -240,7 +240,7 @@ final class AccountingTest extends TestCase
             ->assertSee('Bayaran air')->assertSee('Bayaran alat tulis')->assertSee('Penyata Bulanan (PDF)');
         $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
             ->assertViewHas('closing', -8000)
-            ->assertSee('data-document-download="Penyata-Bulanan-2024-08"', false);
+            ->assertSee('data-statement-download="Penyata-Bulanan-2024-08"', false);
     }
 
     public function test_named_bank_accounts_track_qr_receipts_and_do_not_count_internal_transfers_as_income(): void
@@ -269,7 +269,7 @@ final class AccountingTest extends TestCase
             ->assertViewHas('closing', 10000);
     }
 
-    public function test_monthly_statement_shows_mosque_particulars_and_both_configured_signatories(): void
+    public function test_monthly_statement_passes_mosque_particulars_and_signatories_to_pdf_only(): void
     {
         $this->post('/admin/settings/statement-signatures', [])->assertRedirect('/admin/login');
         $this->actingAs($this->admin());
@@ -285,10 +285,19 @@ final class AccountingTest extends TestCase
             'chairperson_name' => 'Ibrahim Omar', 'chairperson_position' => 'Pengerusi Jawatankuasa',
         ])->assertRedirect('/admin/settings/statement-signatures');
 
-        $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
-            ->assertSee('/art/mosque.png')->assertSee('Masjid Al-Amanah')->assertSee('Jalan Amanah')
-            ->assertSee('MAS-112')->assertSee('masjid@example.test')->assertSee('01/08/2024')->assertSee('31/08/2024')
-            ->assertSeeInOrder(['Disediakan oleh', 'Tandatangan', 'Aminah Hasan', 'Bendahari Kehormat', 'Masjid Al-Amanah',
-                'Disahkan oleh', 'Tandatangan', 'Ibrahim Omar', 'Pengerusi Jawatankuasa', 'Masjid Al-Amanah']);
+        $response = $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
+            ->assertSee('data-print>Cetak', false)
+            ->assertDontSee('Disediakan oleh')->assertDontSee('Disahkan oleh');
+        $this->assertSame(1, preg_match('/<script type="application\/json" id="monthly-statement-pdf-data">(.*?)<\/script>/s',
+            $response->getContent(), $match));
+        $data = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertStringEndsWith('/art/mosque.png', $data['logo']);
+        $this->assertSame('Masjid Al-Amanah', $data['mosque']);
+        $this->assertContains('No. pendaftaran MAS-112', $data['particulars']);
+        $this->assertContains('Jalan Amanah', $data['particulars']);
+        $this->assertContains('masjid@example.test', $data['particulars']);
+        $this->assertSame('01/08/2024 – 31/08/2024', $data['period']);
+        $this->assertSame(['Aminah Hasan', 'Bendahari Kehormat'], $data['preparedBy']);
+        $this->assertSame(['Ibrahim Omar', 'Pengerusi Jawatankuasa'], $data['verifiedBy']);
     }
 }

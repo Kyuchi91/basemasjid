@@ -198,78 +198,46 @@ async function downloadReceiptPng(source, number, button) {
         setButtonBusy(button, false);
     }
 }
-function documentPdfPages(height, limit, boundaries, continuation) {
-    const pages = [];
-    for (let start = 0; start < height;) {
-        const repeated = start > 0 && continuation
-            ? (start < continuation.tableEnd ? continuation.tableHeader : continuation.masthead) : 0;
-        const header = repeated < limit / 2 ? repeated : 0;
-        const available = limit - header;
-        const maxEnd = Math.min(start + available, height);
-        const end = maxEnd === height ? maxEnd :
-            boundaries.find(boundary => boundary > start + available / 2 && boundary <= maxEnd) ?? maxEnd;
-        pages.push({ start, end, header });
-        start = end;
-    }
-    return pages;
-}
-
 async function downloadDocumentPdf(source, filename, button) {
     if (!source || button.disabled) return;
     const stage = document.createElement('div');
     const copy = source.cloneNode(true);
     setButtonBusy(button, true);
     const landscape = source.matches('.receipt-landscape');
-    const officialStatement = source.matches('.official-statement');
     stage.className = landscape ? 'pdf-stage landscape-stage' : 'pdf-stage';
     stage.replaceChildren(copy);
     document.body.append(stage);
     try {
         await Promise.all(['html2canvas-1.4.1', 'jspdf-4.2.1'].map(loadDocumentLibrary));
-        await Promise.all([document.fonts.ready, outputImagesReady(copy)]);
-        if (officialStatement) fitReceiptLogo(copy.querySelector('.statement-logo'));
+        await document.fonts.ready;
         const scale = 2;
         let boundaries = [];
-        let continuation;
         const bitmap = await window.html2canvas(copy, {
             scale, backgroundColor: '#fff', windowWidth: 1000, logging: false,
             onclone: (_, documentCopy) => {
                 const top = documentCopy.getBoundingClientRect().top;
-                const bottom = section => Math.round((section.getBoundingClientRect().bottom - top) * scale);
-                boundaries = [...documentCopy.querySelectorAll(':scope > *, tr, .tots > div, .ft li')].map(bottom).sort((a, b) => b - a);
-                if (officialStatement) {
-                    continuation = {
-                        masthead: bottom(documentCopy.querySelector('.official-statement-header')),
-                        tableHeader: bottom(documentCopy.querySelector('thead')),
-                        tableEnd: bottom(documentCopy.querySelector('table')),
-                    };
-                }
+                boundaries = [...documentCopy.querySelectorAll(':scope > *, tr, .tots > div, .ft li')]
+                    .map(section => Math.round((section.getBoundingClientRect().bottom - top) * scale))
+                    .sort((a, b) => b - a);
             }
         });
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait', compress: true });
         const margin = 14;
         const width = pdf.internal.pageSize.getWidth() - 2 * margin;
-        const pageHeight = pdf.internal.pageSize.getHeight() - 2 * margin - (officialStatement ? 7 : 0);
+        const pageHeight = pdf.internal.pageSize.getHeight() - 2 * margin;
         const limit = Math.floor(bitmap.width * pageHeight / width);
-        if (limit < 1 || bitmap.height < 1) throw new Error('Document has no printable area.');
         const pageImage = document.createElement('canvas');
         pageImage.width = bitmap.width;
-        const pages = documentPdfPages(bitmap.height, limit, boundaries, continuation);
-        for (const [index, page] of pages.entries()) {
-            const height = page.end - page.start;
-            pageImage.height = page.header + height;
-            const context = pageImage.getContext('2d');
-            if (page.header > 0) {
-                context.drawImage(bitmap, 0, 0, bitmap.width, page.header, 0, 0, bitmap.width, page.header);
-            }
-            context.drawImage(bitmap, 0, page.start, bitmap.width, height, 0, page.header, bitmap.width, height);
-            if (index > 0) pdf.addPage();
-            pdf.addImage(pageImage, 'PNG', margin, margin, width, pageImage.height * width / bitmap.width, undefined, 'FAST');
-            if (officialStatement) {
-                pdf.setFontSize(8);
-                pdf.setTextColor(66, 90, 82);
-                pdf.text(`Muka surat ${index + 1} / ${pages.length}`, margin + width, margin + pageHeight + 5, { align: 'right' });
-            }
+        for (let start = 0; start < bitmap.height;) {
+            const maxEnd = Math.min(start + limit, bitmap.height);
+            const end = maxEnd === bitmap.height ? maxEnd :
+                boundaries.find(boundary => boundary > start + limit / 2 && boundary <= maxEnd) ?? maxEnd;
+            const height = end - start;
+            pageImage.height = height;
+            pageImage.getContext('2d').drawImage(bitmap, 0, start, bitmap.width, height, 0, 0, bitmap.width, height);
+            if (start > 0) pdf.addPage();
+            pdf.addImage(pageImage, 'PNG', margin, margin, width, height * width / bitmap.width, undefined, 'FAST');
+            start = end;
         }
         pdf.setProperties({ title: filename });
         pdf.save(filename + '.pdf');
@@ -283,9 +251,213 @@ async function downloadDocumentPdf(source, filename, button) {
     }
 }
 
+async function statementLogo(source) {
+    if (!source) return null;
+    try {
+        const image = new Image();
+        image.src = source;
+        await image.decode();
+        if (!image.naturalWidth || !image.naturalHeight) return null;
+        const scale = Math.min(1, 240 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        return { data: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
+    } catch {
+        return null;
+    }
+}
+
+function buildMonthlyStatementPdf(pdf, statement, logo) {
+    const margin = 14;
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const right = pageWidth - margin;
+    const width = right - margin;
+    const bottom = pageHeight - 22;
+    const green = '#20594B';
+    const ink = '#18382F';
+    const muted = '#4B6259';
+    const rule = '#BDCFC6';
+    const rowFont = 8.5;
+    const lineHeight = 4.15;
+    const padding = 2.15;
+    const columnWidths = [22, 57, 39, 21, 21, width - 160];
+    const headers = ['Tarikh', 'Butiran / Kategori', 'Akaun / Kaedah', 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
+    let offset = margin;
+    const columns = columnWidths.map((size, index) => {
+        const column = { x: offset, size, numeric: index >= 3 };
+        offset += size;
+        return column;
+    });
+    let y;
+    let tableStart;
+
+    function font(size, bold = false, tone = ink) {
+        pdf.setFont('helvetica', bold ? 'bold' : 'normal');
+        pdf.setFontSize(size);
+        pdf.setTextColor(tone);
+    }
+
+    function wrap(values, size) {
+        return [values].flat(1).flatMap(value => {
+            const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+            return text ? pdf.splitTextToSize(text, size) : [];
+        });
+    }
+
+    function pageHeader(withTable, continued = false) {
+        if (continued) pdf.addPage();
+        const top = 16;
+        const left = logo ? margin + 21 : margin;
+        pdf.setFillColor(green);
+        pdf.rect(margin, 11, width, 1.4, 'F');
+        if (logo) {
+            const scale = Math.min(17 / logo.width, 17 / logo.height);
+            pdf.addImage(logo.data, 'PNG', margin, top, logo.width * scale, logo.height * scale);
+        }
+
+        font(12.5, true);
+        const name = wrap(statement.mosque, 108 - left);
+        let detailsY = top + 3;
+        for (const line of name) {
+            pdf.text(line, left, detailsY);
+            detailsY += 5.5;
+        }
+        font(8.5, false, muted);
+        if (!continued) {
+            for (const line of wrap(statement.particulars, 108 - left)) {
+                pdf.text(line, left, detailsY);
+                detailsY += 3.9;
+            }
+        }
+
+        font(17, true, green);
+        pdf.text('Penyata Bulanan', right, top + 4.5, { align: 'right' });
+        font(9, false, muted);
+        pdf.text('Aliran Tunai Masjid', right, top + 10, { align: 'right' });
+        font(8, true);
+        pdf.text('TEMPOH PENYATA', right, top + 17, { align: 'right' });
+        font(9);
+        pdf.text(statement.period, right, top + 22, { align: 'right' });
+        y = Math.max(detailsY, top + 25) + 3;
+        pdf.setDrawColor(rule);
+        pdf.line(margin, y, right, y);
+        y += 4;
+        if (!withTable) return;
+
+        pdf.setFillColor(green);
+        pdf.rect(margin, y, width, 7, 'F');
+        font(9, true, '#FFFFFF');
+        pdf.text(continued ? 'AKTIVITI ALIRAN TUNAI  (SAMBUNGAN)' : 'AKTIVITI ALIRAN TUNAI', margin + 3, y + 4.7);
+        y += 7;
+        pdf.setFillColor('#E2EEE8');
+        pdf.rect(margin, y, width, 7, 'F');
+        font(8, true);
+        columns.forEach((column, index) => pdf.text(headers[index], column.x + (column.numeric ? column.size - padding : padding), y + 4.6,
+            { align: column.numeric ? 'right' : 'left' }));
+        y += 7;
+        tableStart = y;
+    }
+
+    function transactionRow(values, emphasis = false, alternate = false) {
+        font(rowFont, emphasis);
+        const cells = columns.map((column, index) => wrap(values[index], column.size - 2 * padding));
+        const lines = Math.max(1, ...cells.map(cell => cell.length));
+        const fullHeight = lines * lineHeight + 2 * padding;
+        if (y > tableStart && fullHeight <= bottom - tableStart && y + fullHeight > bottom) pageHeader(true, true);
+
+        for (let start = 0; start < lines;) {
+            if (bottom - y < lineHeight + 2 * padding) pageHeader(true, true);
+            const visible = Math.min(lines - start, Math.floor((bottom - y - 2 * padding) / lineHeight));
+            const height = visible * lineHeight + 2 * padding;
+            if (emphasis || alternate) {
+                pdf.setFillColor(emphasis ? '#EAF3EE' : '#F6F9F7');
+                pdf.rect(margin, y, width, height, 'F');
+            }
+            font(rowFont, emphasis);
+            columns.forEach((column, index) => {
+                cells[index].slice(start, start + visible).forEach((line, lineIndex) => {
+                    const x = column.x + (column.numeric ? column.size - padding : padding);
+                    pdf.text(line, x, y + padding + 2.9 + lineIndex * lineHeight,
+                        { align: column.numeric ? 'right' : 'left' });
+                });
+            });
+            y += height;
+            pdf.setDrawColor(rule);
+            pdf.line(margin, y, right, y);
+            start += visible;
+        }
+    }
+
+    pageHeader(true);
+    transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
+    statement.entries.forEach((entry, index) => transactionRow(entry, false, index % 2 === 1));
+    if (!statement.entries.length) transactionRow(['', 'Tiada transaksi untuk bulan ini.']);
+    transactionRow([statement.to, 'Baki Akhir', '', statement.totalReceived, statement.totalPaid, statement.closing], true);
+
+    const note = 'Baki merangkumi tunai dan semua akaun bank. Pindahan dalaman tidak mengubah jumlah baki.';
+    const signatures = [
+        { title: 'Disediakan oleh', values: statement.preparedBy, x: margin, align: 'left' },
+        { title: 'Disahkan oleh', values: statement.verifiedBy, x: right, align: 'right' },
+    ];
+    font(9);
+    for (const signature of signatures) {
+        signature.lines = wrap([...signature.values, statement.mosque], (width - 22) / 2);
+    }
+    const approvalHeight = 40 + Math.max(...signatures.map(signature => signature.lines.length)) * 4.3;
+    if (y + approvalHeight > bottom) pageHeader(false, true);
+    y += 6;
+    font(8, false, muted);
+    pdf.text(wrap(note, width), margin, y, { lineHeightFactor: 1.25 });
+    y += 11;
+    for (const signature of signatures) {
+        font(10, true);
+        pdf.text(signature.title, signature.x, y, { align: signature.align });
+        const lineStart = signature.align === 'left' ? signature.x : signature.x - 65;
+        pdf.setDrawColor(rule);
+        pdf.line(lineStart, y + 14, lineStart + 65, y + 14);
+        font(8, false, muted);
+        pdf.text('Tandatangan', signature.x, y + 18, { align: signature.align });
+        font(9);
+        signature.lines.forEach((line, index) => pdf.text(line, signature.x, y + 23 + 4.3 * index, { align: signature.align }));
+    }
+
+    const pageCount = pdf.getNumberOfPages();
+    for (let page = 1; page <= pageCount; page++) {
+        pdf.setPage(page);
+        pdf.setDrawColor(rule);
+        pdf.line(margin, pageHeight - 15, right, pageHeight - 15);
+        font(8, false, muted);
+        pdf.text('Base Masjid', margin, pageHeight - 10);
+        pdf.text(`Muka surat ${page} / ${pageCount}`, right, pageHeight - 10, { align: 'right' });
+    }
+    pdf.setProperties({ title: 'Penyata Bulanan', subject: statement.period, author: statement.mosque });
+}
+
+async function downloadMonthlyStatementPdf(button) {
+    setButtonBusy(button, true);
+    try {
+        const statement = JSON.parse(document.getElementById('monthly-statement-pdf-data').textContent);
+        const [, logo] = await Promise.all([loadDocumentLibrary('jspdf-4.2.1'), statementLogo(statement.logo)]);
+        const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+        buildMonthlyStatementPdf(pdf, statement, logo);
+        pdf.save(button.dataset.statementDownload + '.pdf');
+    } catch {
+        showOutputError('Penyata PDF tidak dapat dimuat turun. Sila cuba lagi.');
+    } finally {
+        setButtonBusy(button, false);
+    }
+}
+
 document.addEventListener('click', event => {
-    const button = event.target.closest('[data-document-download], [data-receipt-download], [data-document-print], [data-receipt-print]');
+    const button = event.target.closest('[data-statement-download], [data-document-download], [data-receipt-download], [data-document-print], [data-receipt-print]');
     if (!button || button.disabled) return;
+    if (button.hasAttribute('data-statement-download')) {
+        downloadMonthlyStatementPdf(button);
+        return;
+    }
     const source = button.dataset.outputSource
         ? document.getElementById(button.dataset.outputSource)
         : button.closest('dialog')?.querySelector('.doc, .thermal-receipt') ?? document.querySelector('.book-invoice');
