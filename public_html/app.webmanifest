@@ -5,23 +5,23 @@
   "start_url": "/admin",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#e4eefa",
-  "theme_color": "#e4eefa",
+  "background_color": "#eaf2e9",
+  "theme_color": "#16463c",
   "icons": [
     {
-      "src": "/art/launcher-192.png",
+      "src": "/art/mosque-launcher-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/art/launcher-512.png",
+      "src": "/art/mosque-launcher-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/art/launcher-512-maskable.png",
+      "src": "/art/mosque-launcher-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

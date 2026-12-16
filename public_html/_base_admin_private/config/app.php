@@ -2,7 +2,8 @@
 
 return [
     'name' => env('APP_NAME', 'Base Masjid'),
-    'asset_revision' => 'v1.0.0',
+    'version' => 'v1.0.0',
+    'asset_revision' => 'v1.0.0-2',
     'env' => env('APP_ENV', 'production'),
     'debug' => (bool) env('APP_DEBUG', false),
     'url' => env('APP_URL', 'http://localhost:8000'),

@@ -27,7 +27,7 @@
 })();
 </script>
 <link rel="manifest" href="/app.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="/art/launcher-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/art/mosque-launcher-192.png">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="invoice-url" content="{{ route('invoices.issue') }}">
 <meta name="workspace-url" content="{{ route('workspace.data') }}">
@@ -42,9 +42,8 @@
 <div class="app">
   <aside class="side" id="side">
     <div class="side-content">
-      <div class="logo"><img data-i="castle" alt="" style="width:46px"> <span>BASE<br>ADMIN</span></div>
+      <div class="logo"><img data-i="mosque" alt="" style="width:46px"> <span>{{ config('app.name') }}</span></div>
       <nav class="nav" id="nav"></nav>
-      <div class="bonsai"><img data-i="bonsai" alt="" style="width:100px;display:block;margin:0 auto"><small>Grow a little every day</small></div>
     </div>
     <footer class="side-footer">
       <div class="me"><div class="av">AD</div><div>{{ Auth::user()->name }}<small>{{ Auth::user()->email }}</small></div></div>
@@ -61,7 +60,7 @@
   <main class="main">
     @if ($mobile)
     <header class="mobile-workspace-header no-print">
-      <a class="mobile-workspace-brand" href="#launcher"><img data-i="castle" alt=""> <span>{{ config('app.name') }}</span></a>
+      <a class="mobile-workspace-brand" href="#launcher"><img data-i="mosque" alt=""> <span>{{ config('app.name') }}</span></a>
       <a class="workspace-switch" href="{{ route('home', ['layout' => 'full']) }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H4zM8 20h8m-4-4v4"/></svg>
         <span>Full view</span>

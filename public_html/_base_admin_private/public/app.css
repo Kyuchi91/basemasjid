@@ -77,3 +77,11 @@
     .book-report { break-inside: avoid; }
     .book-statement tr { break-inside: avoid; }
 }
+
+.payment-voucher{margin-inline:auto;width:min(100%,760px)}
+.voucher-header{padding-bottom:16px;border-bottom:2px solid var(--line)}
+.voucher-brand{display:flex;gap:12px;align-items:center}
+.voucher-brand img{flex:none;object-fit:contain}
+.payment-voucher .book-invoice-total{margin-top:16px}
+.voucher-signatures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:56px;break-inside:avoid}
+.voucher-signatures span{padding-top:7px;border-top:1px solid currentColor}

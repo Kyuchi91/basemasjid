@@ -32,20 +32,10 @@ ${documentTable(L)}
 <div class="fe">${[c.email, c.web].filter(Boolean).map(esc).join(' | ')}</div></div>`;
 }
 
-function paymentQrSettings() {
-    const qr = S.paymentQrDraft;
-    return `<section class="panel" style="margin-top:20px"><h2>Payment QR code</h2>
-      <p class="sub">Upload a PNG or JPEG up to 256 KB to show on invoices.</p>
-      ${qr ? `<div class="payment-qr"><img src="${esc(qr)}" alt="Payment QR code"></div>` : ''}
-      <label>Upload payment QR code<input id="payment-qr-file" type="file" accept="image/png,image/jpeg"></label>
-      ${qr ? '<button type="button" class="btn alt" data-remove-payment-qr>Remove QR code</button>' : ''}</section>`;
-}
-
 function receiptSettings() {
     const logo = S.receiptPrintLogoDraft;
     return `<section class="panel" style="margin-top:20px"><h2>Receipt settings</h2>
       <label>Receipt paper size<select id="receipt-paper-width"><option value="80" ${S.receiptPaperWidthDraft === '80' ? 'selected' : ''}>80 mm</option><option value="58" ${S.receiptPaperWidthDraft === '58' ? 'selected' : ''}>58 mm</option></select></label>
-      <label class="chk"><input type="checkbox" id="receipt-queue-enabled" ${S.receiptQueueEnabledDraft ? 'checked' : ''}> <span>Offer queue numbers at checkout</span></label>
       <h3>Receipt print logo</h3>
       <p class="sub">Used only when printing receipts. Upload a PNG or JPEG up to 256 KB.</p>
       ${logo ? `<div class="payment-qr"><img src="${esc(logo)}" alt="Receipt print logo"></div>` : '<p class="sub">Using your regular logo for printing.</p>'}
@@ -54,7 +44,6 @@ function receiptSettings() {
 }
 
 function setSettingsImage(field, setting) {
-    const qr = setting === 'paymentQrDraft';
     const file = field.files[0];
     if (!file) return;
     if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 256 * 1024) {
@@ -62,7 +51,7 @@ function setSettingsImage(field, setting) {
         return toast('Choose a PNG or JPEG image up to 256 KB.');
     }
     const reader = new FileReader();
-    reader.onerror = () => toast(qr ? 'The payment QR image could not be read.' : 'The receipt print logo could not be read.');
+    reader.onerror = () => toast('The receipt print logo could not be read.');
     reader.onload = async () => {
         const image = new Image();
         image.src = reader.result;
@@ -71,8 +60,7 @@ function setSettingsImage(field, setting) {
             if (image.naturalWidth > 4096 || image.naturalHeight > 4096) throw new Error();
         } catch {
             if (field.files[0] === file) field.value = '';
-            return toast(qr ? 'Upload a valid PNG or JPEG payment QR image up to 4096 pixels wide and tall.'
-                : 'Upload a valid PNG or JPEG receipt print logo up to 4096 pixels wide and tall.');
+            return toast('Upload a valid PNG or JPEG receipt print logo up to 4096 pixels wide and tall.');
         }
         if (field.isConnected && field.files[0] === file) {
             S[setting] = reader.result;
@@ -83,17 +71,13 @@ function setSettingsImage(field, setting) {
 }
 
 function setDocs() {
-    const c = S.co, k = S.pk, p = S.tpl[k], q = k == 'q', f = (key, l, ph, w) => `<label${w ? ' style="grid-column:1/-1"' : ''}>${l}${key == 'addr' ? `<textarea data-co="addr" rows="2" placeholder="${ph}">${esc(c.addr)}</textarea>` : `<input data-co="${key}" value="${esc(c[key])}" placeholder="${ph}">`}</label>`, tg = (key, l) => `<div class="row"><span>${l}</span><input type="checkbox" data-tp="${key}" ${p[key] ? 'checked' : ''}></div>`;
-    return `<section class="panel" style="margin-top:20px"><h2 style="margin-bottom:8px">Company information</h2><p class="sub" style="margin-bottom:12px">Shown on your quotations and invoices.</p><div class="fg">${f('name', 'Company name', 'e.g. Masjid Al-Hidayah')}${f('tag', 'Tagline', 'e.g. Bonsai & Garden Supplies')}${f('reg', 'Business registration no. (BRN)', 'e.g. 202401012345 (1234567-A)')}${f('tin', 'Tax Identification Number (TIN)', '')}${f('sst', 'SST registration / status', '')}${f('web', 'Website', 'e.g. base.com')}${f('addr', 'Address', 'Street, postcode, city', 1)}${f('phone', 'Phone', 'e.g. 05-123 4567')}${f('email', 'Email', 'e.g. hello@base.com')}${f('bank', 'Bank name', 'e.g. Maybank')}${f('acc', 'Account number', '')}${f('accn', 'Account name', '')}</div></section>
-${paymentQrSettings()}
-${receiptSettings()}
-<section class="panel" style="margin-top:20px"><div class="ph"><h2>Invoice & quotation template</h2><div class="seg"><button data-pk="q" class="${q ? 'on' : ''}">Quotation</button><button data-pk="i" class="${q ? '' : 'on'}">Invoice</button></div></div><p class="sub" style="margin-bottom:12px">Choose a layout, colour and what to show on your documents.</p>
-<div class="tstyles">${[['band', 'Band'], ['line', 'Line'], ['banner', 'Banner']].map(z => `<button type="button" class="btn alt${p.style == z[0] ? ' on' : ''}" data-tstyle="${z[0]}" aria-pressed="${p.style == z[0]}">${z[1]}</button>`).join('')}</div>
-<div class="row"><span>Colour</span><span class="tacc">${['#f5a30b', '#1b3556', '#d0603f', '#2f8f5b', '#7a5fd0'].map(a => `<button type="button" class="sw" style="background:${a}" data-tacc="${a}" aria-label="${a}" aria-pressed="${p.accent == a}"></button>`).join('')}</span></div>
-${tg('logo', 'Show logo')}${tg('bank', 'Show payment account')}${tg('disc', 'Show discount line')}${tg('myi', 'Show MyInvois line')}${tg('comp', 'Show computer-generated line')}
-<div class="fg" style="margin-top:12px"><label>${q ? 'Valid for (days)' : 'Payment due in (days)'}<input type="number" min="0" data-tp="days" value="${+p.days || 0}"></label><label>SST rate (%)<input type="number" min="0" max="100" step="0.5" data-tp="sst" value="${+p.sst || 0}"></label></div><p class="sub" style="font-size:12px;margin-bottom:6px">Added on top of the order amount. Leave 0 if not applicable.</p>
-<label style="margin-top:8px">${q ? 'Notes / Terms' : 'Payment terms'}<textarea data-tp="terms" rows="3">${esc(p.terms)}</textarea></label><p class="sub" style="font-size:12px">One point per line. Use {no} for the document number.</p></section>
-<section class="panel" style="margin-top:20px"><div class="ph"><h2>Preview</h2></div><div id="dprev">${docHTML(k, previewOrder(k), S.paymentQrDraft)}</div></section>`;
+    const input = (key, label, placeholder = '') => `<label>${label}<input data-co="${key}" value="${esc(S.co[key])}" maxlength="400" placeholder="${esc(placeholder)}"></label>`;
+    return `<section class="panel" style="margin-top:20px"><h2>Mosque details</h2>
+      <p class="sub">Shown on receipts and payment vouchers.</p><div class="fg">
+      ${input('name', 'Mosque or surau name', 'e.g. Masjid Al-Hidayah')}
+      ${input('reg', 'Registration number (optional)')}${input('phone', 'Phone')}${input('email', 'Email')}${input('web', 'Website')}
+      <label style="grid-column:1/-1">Address<textarea data-co="addr" rows="2" maxlength="400">${esc(S.co.addr)}</textarea></label>
+      </div></section>${receiptSettings()}`;
 }
 
 function previewOrder(kind) {
@@ -125,11 +109,10 @@ function openReceipt(number) {
       <article class="thermal-receipt">
         <header class="receipt-heading"><img class="receipt-logo" src="${esc(I('castle'))}" alt=""><h2>${esc(S.co.name)}</h2>
           ${S.co.addr ? `<p>${esc(S.co.addr).replace(/\n/g, '<br>')}</p>` : ''}
-          <p>Customer receipt</p><strong>${esc(receipt.number)}</strong></header>
-        ${receipt.queue_number == null ? '' : `<p class="receipt-queue">${t('Queue number')} <strong>${esc(receipt.queue_number)}</strong></p>`}
+          <p>Payment receipt</p><strong>${esc(receipt.number)}</strong></header>
         <dl>
           ${detail('Received from', receipt.customer)}
-          ${detail('Transaction', receipt.document)}
+          ${receipt.purpose ? detail('Description', receipt.purpose) : ''}
           ${detail('Payment date', displayDate(receipt.day))}
           ${detail('Payment method', receipt.method)}
           ${receipt.reference ? detail('Payment reference', receipt.reference) : ''}

@@ -161,4 +161,42 @@ final class AccountingTest extends TestCase
             ->assertViewHas('opening', 12725)->assertViewHas('closing', 12725)
             ->assertSee('Tiada transaksi untuk bulan ini.');
     }
+
+    public function test_treasury_documents_post_once_and_paid_cash_purchases_have_a_voucher(): void
+    {
+        $path = '/admin/workspace/';
+        $this->postJson($path.'voucher', [])->assertUnauthorized();
+        $this->actingAs($this->admin());
+        $day = today()->toDateString();
+        $receiptForm = [
+            'request_id' => (string) Str::uuid(), 'party' => 'Penderma', 'purpose' => 'Tabung Jumaat',
+            'day' => $day, 'amount' => '250.10', 'method' => 'qr', 'category' => '4100',
+        ];
+        $receipt = $this->postJson($path.'receipt', $receiptForm)->assertOk()->json();
+        $this->postJson($path.'receipt', $receiptForm)->assertOk()->assertExactJson($receipt);
+        $this->get($receipt['url'])->assertOk()->assertSee('Tabung Jumaat')->assertSee('250.10')->assertDontSee('Nombor giliran');
+
+        $voucherForm = [
+            'request_id' => (string) Str::uuid(), 'party' => 'Kontraktor', 'purpose' => 'Baiki lampu',
+            'day' => $day, 'amount' => '80.05', 'category' => '5900',
+        ];
+        $this->postJson($path.'voucher', [...$voucherForm, 'category' => '4100'])->assertUnprocessable();
+        $voucher = $this->postJson($path.'voucher', $voucherForm)->assertOk()->json();
+        $this->postJson($path.'voucher', $voucherForm)->assertOk()->assertExactJson($voucher);
+        $this->get($voucher['url'])->assertOk()->assertSee('Baucar Bayaran')->assertSee('Tandatangan penerima')->assertSee('80.05');
+        $this->assertDatabaseCount('journals', 2);
+        $this->assertDatabaseCount('customer_receipts', 1);
+
+        $purchase = $this->postJson($path.'purchase', [
+            'request_id' => (string) Str::uuid(), 'supplier' => 'Pembekal', 'amount' => '25.25', 'items' => ['Kertas'],
+        ])->assertOk()->json('id');
+        $this->get('/admin/vouchers/'.$purchase)->assertNotFound();
+        $this->postJson($path.'payment', ['id' => $purchase, 'paid_on' => $day, 'method' => 'cash'])->assertOk();
+        $this->get('/admin/vouchers/'.$purchase)->assertOk()->assertSee('Kertas');
+        $this->getJson($path.'data')->assertOk()->assertJsonCount(2, 'vouchers')->assertJsonPath('purchases.0.voucher_url', route('vouchers.show', $purchase));
+        $this->assertDatabaseCount('journals', 4);
+        $balances = app(Books::class)->reports(null, $day)->keyBy('code');
+        $this->assertSame(25010, (int) $balances[Books::BANK]->balance);
+        $this->assertSame(-10530, (int) $balances[Books::CASH]->balance);
+    }
 }

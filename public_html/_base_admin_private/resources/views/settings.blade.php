@@ -7,7 +7,7 @@
         <form action="{{ route('settings.save') }}" method="post" class="book-form">
             @csrf
             <div class="book-fields">
-                <label>Company name<input name="company" maxlength="100" value="{{ old('company', $branding['company']) }}" required></label>
+                <label>Mosque or surau name<input name="company" maxlength="100" value="{{ old('company', $branding['company']) }}" required></label>
                 <label>Theme<select name="theme">@foreach ($themes as $key => $theme)
                     <option value="{{ $key }}" @selected(old('theme', $branding['theme']) === $key)>{{ $theme }}</option>
                 @endforeach</select></label>

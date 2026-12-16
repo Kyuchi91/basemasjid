@@ -39,6 +39,6 @@ final class SessionController
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-        return to_route($request->routeIs('pos.logout') ? 'pos.login' : 'login');
+        return to_route('login');
     }
 }

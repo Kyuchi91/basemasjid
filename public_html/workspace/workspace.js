@@ -59,6 +59,8 @@ async function loadWorkspace(initial = false) {
     S.prod = data.products.map(p => [p.name, p.price, p.stock, '🌱', p.image, p.description, p.id, p.track_stock, p.pos_variable_price]);
     S.categories = data.categories;
     S.receipts = data.receipts;
+    S.vouchers = data.vouchers ?? [];
+    S.treasuryAccounts = data.treasuryAccounts ?? [];
     S.commitments = data.commitments;
     S.suppliers = data.suppliers;
     S.buy = data.purchases.map(p => ['PO-' + p.id, p.supplier, p.items, p.category, displayDate(p.day), p.amount, p.paid ? 'Paid' : 'Pending', p]);
@@ -81,8 +83,6 @@ async function loadWorkspace(initial = false) {
         S.defaultLang = settings.lang === 'en' ? 'en' : 'ms';
         S.settingsLanguage = S.defaultLang;
         S.receiptPaperWidth = S.receiptPaperWidthDraft = settings.receipt_paper_width === '58' ? '58' : '80';
-        S.receiptQueueEnabled = S.receiptQueueEnabledDraft = settings.receipt_queue_enabled === true;
-        S.quickSaleCustom = S.quickSaleCustomDraft = settings.quick_sale_custom === true;
         setLang(S.defaultLang, true);
     }
 }
@@ -108,23 +108,18 @@ async function saveSettings() {
     const language = $('#default-language').value;
     const paymentQr = S.paymentQrDraft;
     const receiptPrintLogo = S.receiptPrintLogoDraft;
-    const quickSaleCustom = S.quickSaleCustomDraft;
     const receiptPaperWidth = S.receiptPaperWidthDraft;
-    const receiptQueueEnabled = S.receiptQueueEnabledDraft;
     setButtonBusy(button, true);
     try {
         await requestWorkspace(workspaceUrl + '/settings', {
             theme: document.documentElement.dataset.theme, lang: language, logo: LOGO, payment_qr: paymentQr,
             receipt_print_logo: receiptPrintLogo,
             receipt_paper_width: receiptPaperWidth,
-            receipt_queue_enabled: receiptQueueEnabled,
-            budget: String(S.budget), co: S.co, tpl: S.tpl, notify: S.notify, quick_sale_custom: quickSaleCustom
+            budget: String(S.budget), co: S.co, tpl: S.tpl, notify: S.notify
         });
         S.paymentQr = paymentQr;
         S.receiptPrintLogo = receiptPrintLogo;
         S.receiptPaperWidth = receiptPaperWidth;
-        S.receiptQueueEnabled = receiptQueueEnabled;
-        S.quickSaleCustom = quickSaleCustom;
         if (language !== S.defaultLang) {
             S.defaultLang = language;
             setLang(language);

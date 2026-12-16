@@ -20,7 +20,7 @@ final class AccountingController
 {
     public function __construct(private readonly Books $books) {}
 
-    private const THEMES = ['sakura' => 'Sakura', 'forest' => 'Forest', 'sunset' => 'Sunset', 'violet' => 'Violet'];
+    private const THEMES = ['sakura' => 'Emerald', 'forest' => 'Olive', 'sunset' => 'Sandstone', 'violet' => 'Midnight'];
     private const CASH_ACCOUNTS = [Books::CASH => 'Cash', Books::BANK => 'Bank'];
 
     private function page(string $view, array $data = []): View
@@ -66,18 +66,24 @@ final class AccountingController
         ]);
     }
 
-    public function receipt(int $id, Request $request): View
+    public function receipt(int $id): View
     {
-        $isStallReceipt = $request->routeIs('pos.receipt');
-        $query = DB::table('customer_receipts as receipt')->join('documents as doc', 'doc.id', '=', 'receipt.document_id')
-            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.discount_amount', 'doc.tax_amount')->where('receipt.id', $id);
-        if ($isStallReceipt) {
-            $query->where('doc.kind', 'sale')->where('doc.pos_user_id', $request->user()->getKey());
-        }
-        $receipt = $query->first();
+        $receipt = DB::table('customer_receipts as receipt')->join('documents as doc', 'doc.id', '=', 'receipt.document_id')
+            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.discount_amount', 'doc.tax_amount')->where('receipt.id', $id)->first();
         abort_unless($receipt, 404);
         $items = DB::table('invoice_lines')->where('document_id', $receipt->document_id)->orderBy('id')->get();
-        return $this->page('receipt', compact('receipt', 'items', 'isStallReceipt'));
+        return $this->page('receipt', compact('receipt', 'items'));
+    }
+
+    public function voucher(int $id): View
+    {
+        $voucher = $this->books->vouchers()->where('id', $id)->first();
+        abort_unless($voucher, 404);
+        $details = $voucher->kind === 'voucher'
+            ? DB::table('invoice_lines')->where('document_id', $id)->pluck('description')->all()
+            : json_decode(DB::table('workspace_purchases')->where('document_id', $id)->value('items') ?? '[]', true);
+
+        return $this->page('voucher', ['voucher' => $voucher, 'details' => $details ?: ['Bayaran pembekal']]);
     }
 
     public function issue(Request $request): RedirectResponse|JsonResponse

@@ -45,9 +45,14 @@ final class WorkspaceController
         $byDocument = $receiptRows->keyBy('document_id');
         $receipts = $receiptRows->map(fn ($row) => [
             'id' => (int) $row->id, 'number' => Books::receiptNumber($row->id),
-            'document' => $row->kind === 'sale' ? Books::saleNumber($row->document_id) : Books::invoiceNumber($row->document_id),
+            'document' => match ($row->kind) {
+                'sale' => Books::saleNumber($row->document_id),
+                'invoice' => Books::invoiceNumber($row->document_id),
+                default => null,
+            },
             'day' => $row->received_on, 'customer' => $row->party, 'amount' => $row->amount / 100,
             'method' => Books::PAYMENT_METHODS[$row->method], 'reference' => $row->reference,
+            'purpose' => $row->kind === 'receipt' ? $lines->get($row->document_id)?->first()?->description : null,
             'queue_number' => $row->queue_number === null ? null : (int) $row->queue_number,
             'url' => route('receipts.show', $row->id),
         ]);
@@ -100,6 +105,7 @@ final class WorkspaceController
                 'id' => (int) $doc->id, 'supplier' => $doc->party, 'reference' => $doc->reference,
                 'items' => $this->decode($doc->items), 'category' => $doc->category ?? 'Other', 'day' => $doc->issued_on,
                 'amount' => $doc->amount / 100, 'paid' => $doc->paid_on !== null,
+                'voucher_url' => $doc->paid_on && $doc->paid_account === Books::CASH ? route('vouchers.show', $doc->id) : null,
             ]);
         $products = DB::table('workspace_products')->orderByDesc('id')->get()->map(fn ($product) => [
             'id' => (int) $product->id, 'name' => $product->name, 'price' => $product->price / 100,
@@ -131,9 +137,13 @@ final class WorkspaceController
             ->map(fn ($row) => ['id' => (int) $row->id, 'supplier' => $row->supplier, 'amount' => $row->amount / 100,
                 'frequency' => $row->frequency, 'next_due' => $row->next_due]);
         $settings = $this->settings();
+        $vouchers = $this->books->vouchers()->orderByDesc('paid_on')->orderByDesc('id')->get()
+            ->map(fn ($doc) => ['number' => Books::voucherNumber($doc->id), 'party' => $doc->party,
+                'day' => $doc->paid_on, 'amount' => $doc->amount / 100, 'url' => route('vouchers.show', $doc->id)]);
+        $treasuryAccounts = DB::table('accounts')->whereIn('type', ['income', 'expense'])->orderBy('code')->get(['code', 'name', 'type']);
         $first = min(array_filter([today()->toDateString(), DB::table('journals')->min('posted_on'), DB::table('workspace_staff')->min('started_on')]));
         return response()->json(compact('customers', 'orders', 'receipts', 'products', 'purchases', 'commitments', 'categories', 'suppliers', 'staff', 'days', 'chart', 'settings', 'first')
-            + ['today' => today()->toDateString()]);
+            + ['today' => today()->toDateString(), 'vouchers' => $vouchers, 'treasuryAccounts' => $treasuryAccounts]);
     }
 
     public function report(Request $request): JsonResponse
@@ -165,6 +175,7 @@ final class WorkspaceController
                 'day' => $this->workDay($request),
                 'day-update' => $this->dayUpdate($request),
                 'settings' => $this->saveSettings($request),
+                'receipt', 'voucher' => $this->treasuryDocument($request, $operation),
                 default => abort(404),
             };
         } catch (UniqueConstraintViolationException $e) {
@@ -172,6 +183,25 @@ final class WorkspaceController
         }
 
         return response()->json($result);
+    }
+
+    private function treasuryDocument(Request $request, string $kind): array
+    {
+        $voucher = $kind === 'voucher';
+        $data = $request->validate([
+            'request_id' => ['required', 'uuid'],
+            'party' => ['required', 'string', 'max:160'],
+            'purpose' => ['required', 'string', 'max:160'],
+            'day' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'amount' => $this->moneyRules(),
+            'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $voucher ? 'expense' : 'income')],
+            'method' => $voucher ? ['exclude'] : ['required', Rule::in(array_keys(Books::PAYMENT_METHODS))],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
+        ]);
+        $document = $this->books->treasuryDocument($kind, $data);
+
+        return $document + ['url' => route($voucher ? 'vouchers.show' : 'receipts.show', $document['id']),
+            'number' => $voucher ? Books::voucherNumber($document['id']) : Books::receiptNumber($document['id'])];
     }
 
     private function customer(Request $request): array

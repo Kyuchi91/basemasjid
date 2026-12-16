@@ -4,8 +4,6 @@ const chip = s => `<span class="chip ${s == 'Paid' ? '' : 'warn'}">${s == 'Paid'
 
 const kpi = (e, l, v, d) => `<div class="panel kpi"><img class="e" data-i="${e}" alt=""><div><small>${l}</small><strong>${v}</strong></div>${d ? `<span class="chip up">${d}</span>` : ''}</div>`;
 
-const txTable = l => l.length ? `<div class="tw"><table><tr><th>Transaction</th><th>Customer</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr>${l.map(t => `<tr data-s="${esc(t.slice(0, 6).join(' ').toLowerCase())}"><td><a href="#orders">${esc(t[0])}</a></td><td><div class="n who">${avh(t[1])}<span>${esc(t[1])}${t[5] ? `<br><small class="sub">${esc(t[5])}</small>` : ''}</span></div></td><td>${esc(t[2])}</td><td>${money(t[3])}</td><td>${chip(t[6].kind === 'quotation' ? (t[6].invoice_number ? 'Converted' : 'Quotation') : t[4] === 'Paid' ? 'Paid' : 'Unpaid')}</td><td>${t[6].kind === 'sale' ? `${receiptLink(t[6].receipt_number, t[6].receipt_url)}` : `<button class="btn alt sm" data-doc="${esc(t[0])}">View</button>`}</td></tr>`).join('')}</table></div>` : '<div class="empty">No transactions yet. Create a quotation to get started.</div>';
-
 const ddHTML = (it, cur, at) => `<div class="dd"><button type="button" class="rs ddb" id="ddb" title="Period" aria-haspopup="listbox" aria-expanded="false"><span>${(it.find(x => x[0] == cur) || [])[1]}</span><span aria-hidden="true">▾</span></button><ul class="ddl" id="ddl" role="listbox" hidden>${it.map(x => `<li role="presentation"><button type="button" role="option" ${at}="${x[0]}" aria-selected="${x[0] == cur}">${x[1]}</button></li>`).join('')}</ul></div>`;
 
 const sr = (label, value, cls = '') => `<tr class="${cls}"><td>${esc(label)}</td><td>${typeof value === 'number' ? money(value) : '—'}</td></tr>`;
@@ -98,36 +96,27 @@ function reportsView() {
       ${revenue.length ? '' : '<p class="sub">No revenue posted in this period.</p>'}</div></section>`;
 }
 
-function receiptList() {
-    return `<div class="tw"><table><tr><th>Receipt</th><th>Transaction</th><th>Customer</th>
-      <th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
-      ${S.receipts.map(r => `<tr data-receipt-row="${esc([r.number, r.document, r.customer, r.reference].join(' ').toLowerCase())}">
-      <td>${receiptLink(r.number, r.url)}</td><td>${esc(r.document)}</td><td>${esc(r.customer)}</td>
-      <td>${displayDate(r.day)}</td><td>${esc(r.method)}</td><td>${money(r.amount)}</td></tr>`).join('')}</table></div>
-      <p class="sub" id="transaction-empty" ${S.receipts.length ? 'hidden' : ''}>No matching receipts.</p>`;
+function receiptList(receipts) {
+    return `<div class="tw"><table><tr><th>Receipt</th><th>Received from</th><th>Description</th><th>Payment date</th><th>Amount</th></tr>
+      ${receipts.map(r => `<tr data-receipt-row="${esc([r.number, r.customer, r.purpose, r.document, r.reference].join(' ').toLowerCase())}">
+      <td>${receiptLink(r.number, r.url)}</td><td>${esc(r.customer)}</td><td>${esc(r.purpose || '—')}</td>
+      <td>${displayDate(r.day)}</td><td>${money(r.amount)}</td></tr>`).join('')}</table></div>`;
 }
 
-function salesList() {
-    return `<div class="tw"><table><tr><th>Transaction</th><th>Customer</th><th>Date</th><th>Amount</th><th>Status</th><th>Receipt</th></tr>
-      ${S.sales.map(sale => `<tr data-transaction-row="${esc([sale.number, sale.party, sale.receipt_number].join(' ').toLowerCase())}">
-      <td>${sale.kind === 'invoice' ? `<button class="btn alt sm" data-doc="${esc(sale.number)}">${esc(sale.number)}</button>` : esc(sale.number)}</td>
-      <td>${esc(sale.party)}</td><td>${displayDate(sale.day)}</td><td>${money(sale.amount)}</td>
-      <td>${chip(sale.paid ? 'Paid' : 'Unpaid')}</td>
-      <td>${sale.receipt_url ? `${receiptLink(sale.receipt_number, sale.receipt_url)}` : '—'}</td></tr>`).join('')}</table></div>
-      <p class="sub" id="transaction-empty" ${S.sales.length ? 'hidden' : ''}>No matching transactions.</p>`;
-}
-
-function transactionsView(receipts = false) {
-    const label = receipts ? 'Find receipt' : 'Find transaction';
-    const placeholder = receipts ? 'Receipt, sale, invoice, customer or payment reference' : 'Sale, invoice, receipt or customer';
-    return `<div class="toolbar"><h1>Transactions</h1><button class="btn" style="margin-left:auto" data-act="quick-sale">Quick Sale</button></div>
-      <nav class="transaction-tabs" aria-label="Transaction views">
-        <a href="#transactions" class="btn ${receipts ? 'alt' : ''}" ${receipts ? '' : 'aria-current="page"'}>Transactions</a>
-        <a href="#transactions-receipts" class="btn ${receipts ? '' : 'alt'}" ${receipts ? 'aria-current="page"' : ''}>Receipts</a>
-      </nav>
-      <section class="panel"><div class="toolbar transaction-toolbar"><label>${label}
-        <input id="${receipts ? 'receipt-search' : 'transaction-search'}" data-transaction-search type="search" placeholder="${placeholder}">
-      </label></div>${receipts ? receiptList() : salesList()}</section>`;
+function treasuryList(vouchers) {
+    const title = vouchers ? 'Payment vouchers' : 'Receipts';
+    const action = vouchers ? 'New cash voucher' : 'New receipt';
+    const empty = vouchers ? 'No matching vouchers.' : 'No matching receipts.';
+    const list = vouchers ? S.vouchers : S.receipts;
+    const table = vouchers
+        ? `<div class="tw"><table><tr><th>Voucher</th><th>Recipient</th><th>Payment date</th><th>Amount</th></tr>
+          ${list.map(v => `<tr data-transaction-row="${esc((v.number + ' ' + v.party).toLowerCase())}">
+          <td><a href="${esc(v.url)}">${esc(v.number)}</a></td><td>${esc(v.party)}</td><td>${displayDate(v.day)}</td><td>${money(v.amount)}</td></tr>`).join('')}</table></div>`
+        : receiptList(list);
+    return `<div class="toolbar"><h1>${title}</h1><button class="btn" data-act="${vouchers ? 'voucher' : 'receipt'}">${action}</button></div>
+      <section class="panel"><div class="toolbar transaction-toolbar"><label>${vouchers ? 'Find voucher' : 'Find receipt'}
+        <input data-transaction-search type="search"></label></div>${table}
+        <p class="sub" id="transaction-empty" ${list.length ? 'hidden' : ''}>${empty}</p></section>`;
 }
 
 function commitmentsView() {
@@ -142,7 +131,12 @@ function commitmentsView() {
 }
 
 function overviewQuickActions(placement) {
-    return `<section class="panel ${placement}"><div class="ph"><h2><img class="hi" data-i="lightning" alt=""> Quick actions</h2></div><div class="qa"><button class="btn" data-act="prod"><span><img class="hi" data-i="package" alt=""> Add product</span><i class="m" data-m="right-arrow"></i></button><button class="btn alt" data-act="buy"><span><img class="hi" data-i="coins" alt=""> Add purchase</span><i class="m" data-m="right-arrow"></i></button><a class="btn alt" style="text-decoration:none;color:var(--text)" href="#reports"><span><img class="hi" data-i="reports" alt=""> View reports</span><i class="m" data-m="right-arrow"></i></a></div><img class="land" data-i="landscape" alt=""></section>`;
+    return `<section class="panel ${placement}"><div class="ph"><h2>Quick actions</h2></div><div class="qa">
+      <button class="btn" data-act="receipt">New receipt</button>
+      <button class="btn alt" data-act="voucher">New cash voucher</button>
+      <button class="btn alt" data-act="buy">Add purchase</button>
+      <a class="btn alt" href="#reports">View reports</a>
+      </div></section>`;
 }
 
 function supplierTable() {
@@ -155,43 +149,25 @@ function overviewChart(extraClass = '') {
     return `<section class="panel chart-p ${extraClass}" style="margin-bottom:20px"><div class="ph"><h2><img class="hi" data-i="growth" alt=""> Revenue vs Costs</h2><div class="seg">${[['7', '7D'], ['30', '30D'], ['6M', '6M'], ['1Y', '1Y']].map(([n, l]) => `<button data-r="${n}" class="${S.range == n ? 'on' : ''}">${l}</button>`).join('')}</div></div><div class="lg" id="lg"></div><div class="chart" id="chart"></div></section>`;
 }
 
-function workspaceDocumentList(kind) {
-    const invoice = kind === 'invoice';
-    const title = invoice ? 'Invoice' : 'Quotation';
-    const action = invoice ? 'new-invoice' : 'quote';
-    const createLabel = invoice ? 'New invoice' : 'New quotation';
-    const emptyLabel = invoice ? 'No invoices yet.' : 'No quotations yet.';
-    const rows = S.txs.filter(row => row[6].kind === kind);
-    return `<div class="toolbar"><h1>${title}</h1><button class="btn" data-act="${action}">${createLabel}</button></div>
-      <section class="panel">${rows.length ? txTable(rows) : `<p class="sub">${emptyLabel}</p>`}</section>`;
-}
-
 const launcherIcons = {
-    stall: 'M3 9l2-5h14l2 5v2a2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-2-2V9Zm2 5v6h14v-6m-9 6v-4h4v4',
     purchases: 'M3 4h2l2 11h12l2-8H6m3 12h.01m8 0h.01',
-    invoices: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h5',
-    quotations: 'M4 5h16v12H9l-5 4zM8 9h8m-8 4h5',
-    transactions: 'M7 3h10v18l-2-2-3 2-3-2-2 2zm3 5h4m-4 4h4m-4 4h4',
-    suppliers: 'M3 5h11v12H3zM14 9h4l3 4v4h-7m-9 2h.01m14 0h.01',
+    voucher: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h5',
+    receipt: 'M7 3h10v18l-2-2-3 2-3-2-2 2zm3 5h4m-4 4h4m-4 4h4',
     payroll: 'M4 6h15v13H4a1 1 0 0 1-1-1V6l13-3v3m3 5h-6v4h6',
 };
 
 function workspaceLauncher() {
     const apps = [
-        ['Quick Sale', 'lightning', '', 'quick-sale'],
-        ['Stall POS', 'stall', '/pos'],
-        ['Purchases', 'purchases', '', 'buy'],
-        ['Invoice', 'invoices', '', 'new-invoice'],
-        ['Quotation', 'quotations', '', 'quote'],
-        ['Transactions', 'transactions', '#transactions'],
-        ['Products', 'package', '#products'],
-        ['Customers', 'customers', '#customers'],
-        ['Suppliers', 'suppliers', '#suppliers'],
+        ['New receipt', 'receipt', '', 'receipt'],
+        ['New cash voucher', 'voucher', '', 'voucher'],
+        ['Receipts', 'coins', '#receipts'],
+        ['Payment vouchers', 'package', '#vouchers'],
+        ['Purchases', 'purchases', '#purchases'],
         ['Reports', 'reports', '#reports'],
         ['Salary & Wages', 'payroll', '#payroll'],
         ['Settings', 'settings', '#preferences'],
     ];
-    return `<div class="launcher-heading"><h1>Main menu</h1><img data-i="cat" alt=""></div>
+    return `<div class="launcher-heading"><h1>Main menu</h1></div>
       <nav class="workspace-launcher" aria-label="Main menu">${apps.map(([label, icon, href, action]) => {
           const image = launcherIcons[icon]
               ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${launcherIcons[icon]}"/></svg>`
@@ -205,24 +181,19 @@ function workspaceLauncher() {
 
 const mobileViews = {
     launcher: workspaceLauncher,
-    invoices: () => workspaceDocumentList('invoice'),
-    quotations: () => workspaceDocumentList('quotation'),
-    suppliers: () => `<div class="toolbar"><h1>Suppliers</h1><button class="btn" data-act="supplier">Add supplier</button></div><section class="panel">${supplierTable()}</section>`,
     reports: () => overviewChart('no-print') + reportsView(),
 };
 
 const V = {
-    transactions: transactionsView,
-    'transactions-receipts': () => transactionsView(true),
-    overview: () => `<div class="hero"><img class="cat" data-i="cat" alt="" style="width:84px"><div><h1>Overview</h1><p class="sub">Here’s how your business is doing today.</p></div><div class="invoice-actions overview-actions"><button class="btn alt" data-act="quick-sale">Quick Sale</button><button class="btn" data-act="new-invoice"><i class="m" data-m="plus"></i> New invoice</button><button class="btn alt" data-act="quote">Quotation</button></div></div>
-<div class="kpis">${kpi('coins', 'Revenue', money(seriesFor(S.range).reduce((sum, row) => sum + row.revenue, 0)))}${kpi('package', 'Orders', S.sales.length)}${kpi('customers', 'Customers', S.cust.length)}</div>
-${overviewQuickActions("overview-quick-actions-mobile")}
+    receipts: () => treasuryList(false),
+    vouchers: () => treasuryList(true),
+    overview: () => `<div class="hero masjid-hero"><img data-i="mosque" alt="" width="68"><div><h1>${esc(S.co.name)}</h1><p class="sub">Treasurer overview</p></div></div>
+<div class="kpis">${kpi('coins', 'Receipts', S.receipts.length)}${kpi('package', 'Payment vouchers', S.vouchers.length)}${kpi('growth', 'Revenue', money(seriesFor(S.range).reduce((sum, row) => sum + row.revenue, 0)))}</div>
+${overviewQuickActions('overview-quick-actions-mobile')}
 ${overviewChart()}
-<div class="grid2"><section class="panel"><div class="ph"><h2><img class="hi" data-i="package" alt=""> Transactions</h2><a href="#transactions">View all transactions <i class="m" data-m="right-arrow"></i></a></div>${txTable(S.txs.filter(row => row[6].kind !== 'quotation').slice(0, 4))}</section>
-${overviewQuickActions("overview-quick-actions-desktop")}</div>`,
-    customers: () => `<div class="toolbar"><h1>Customers</h1><button class="btn" style="margin-left:auto" data-act="cust"><i class="m" data-m="plus"></i> Add customer</button></div><section class="panel tw"><table><tr><th>Name</th><th>Email</th><th>Contact</th><th>Orders</th><th>Total spent</th></tr>${S.cust.map(c => `<tr data-s="${esc([c[0], c[1], c[5]].join(' ').toLowerCase())}"><td><div class="n who">${avh(c[0])}${esc(c[0])}</div></td><td>${esc(c[1])}</td><td>${esc(c[5] || '—')}</td><td>${c[2]}</td><td>${money(c[3])}</td></tr>`).join('')}</table></section>`,
-    orders: () => { const l = S.txs.filter(t => S.filter === 'All' || (t[4] === S.filter && !(t[6].kind === 'quotation' && t[6].invoice_number))); return `<div class="toolbar"><h1>Orders</h1><div class="seg" style="margin-left:auto">${['All', 'Paid', 'Pending'].map(f => `<button data-f="${f}" class="${S.filter == f ? 'on' : ''}">${f}</button>`).join('')}</div><div class="invoice-actions"><button class="btn alt" data-act="quick-sale">Quick Sale</button><button class="btn" data-act="new-invoice"><i class="m" data-m="plus"></i> New invoice</button><button class="btn alt" data-act="quote">Quotation</button></div></div><section class="panel">${txTable(l)}</section>`; },
-    products: () => `<div class="toolbar"><h1>Products</h1><button class="btn" style="margin-left:auto" data-act="prod"><i class="m" data-m="plus"></i> Add product</button></div><div class="cards">${S.prod.map(p => `<div class="panel pc" data-s="${esc(p[0].toLowerCase())}"><div class="e">${p[4] ? `<img class="pimg" src="${p[4]}" alt="">` : p[3]}</div><b>${esc(p[0])}</b><div class="sub">${money(p[1])}</div><p class="sub">${esc(p[5])}</p><div style="margin-top:8px">${productTracksStock(p) ? (p[2] ? `<span class="chip">${p[2]} in stock</span>` : '<span class="chip warn">Out of stock</span>') : '<span class="chip">Stock not tracked</span>'} <button type="button" class="btn alt sm" data-product="${p[6]}">Edit</button></div></div>`).join('')}</div>`,
+<div class="grid2"><section class="panel"><div class="ph"><h2>Recent receipts</h2><a href="#receipts">View receipts</a></div>
+${S.receipts.length ? receiptList(S.receipts.slice(0, 4)) : '<p class="sub">No receipts yet.</p>'}</section>
+${overviewQuickActions('overview-quick-actions-desktop')}</div>`,
     purchases: () => {
         const monthly = S.buy.filter(b => b[7].day.startsWith(S.today.slice(0, 7)));
         const sp = monthly.reduce((a, b) => a + b[5], 0), un = S.buy.filter(b => b[6] == 'Pending').reduce((a, b) => a + b[5], 0), pc = (S.budget > 0 ? Math.round(sp / S.budget * 100) : 0), cats = Object.create(null);
@@ -231,7 +202,7 @@ ${overviewQuickActions("overview-quick-actions-desktop")}</div>`,
         return `<div class="toolbar"><h1>Purchases</h1><div class="invoice-actions"><button class="btn" data-act="buy"><i class="m" data-m="plus"></i> Add purchase</button><button class="btn alt" data-act="purchase-category">Add category</button><button class="btn alt" data-act="supplier">Add supplier</button></div></div>
 <div class="kpis"><div class="panel kpi"><img class="e" data-i="coins" alt=""><div><small>Spent this month</small><strong>${money(sp)}</strong></div></div><div class="panel kpi"><img class="e" data-i="growth" alt=""><div><small>Budget left</small><strong>${money(Math.max(0, S.budget - sp))}</strong></div></div><div class="panel kpi"><img class="e" data-i="clock" alt=""><div><small>Unpaid bills</small><strong>${money(un)}</strong></div></div></div>
 <section class="panel" style="margin-bottom:20px"><div class="ph"><h2>Monthly budget</h2><span class="chip ${pc >= 80 ? 'warn' : ''}">${pc >= 100 ? 'Over budget' : pc >= 80 ? 'Near the limit' : 'Within budget'}</span></div><div class="meter ${pc >= 80 ? 'hot' : ''}"><i style="width:${Math.min(pc, 100)}%"></i></div><p class="sub" style="margin-top:8px"><b>${money(sp)}</b> / ${money(S.budget)} · ${pc}%</p></section>
-<div class="grid2"><section class="panel"><div class="tw"><table><tr><th>Purchase</th><th>Supplier</th><th>Item</th><th>Date</th><th>Amount</th><th>Status</th></tr>${S.buy.map(b => `<tr data-s="${esc(b.slice(0, 7).join(' ').toLowerCase())}"><td><b>${esc(b[0])}</b>${b[7].reference ? `<br><small>${esc(b[7].reference)}</small>` : ''}</td><td>${esc(b[1])}</td><td>${[].concat(b[2]).map(x => `<div>• ${esc(x)}</div>`).join('')}<small class="sub">${esc(b[3])}</small></td><td>${esc(b[4])}</td><td>${money(b[5])}</td><td>${chip(b[6])}${b[6] == 'Pending' ? ` <button class="btn alt sm" data-pay="${esc(b[0])}">Mark paid</button>` : ''}</td></tr>`).join('')}</table></div></section>
+<div class="grid2"><section class="panel"><div class="tw"><table><tr><th>Purchase</th><th>Supplier</th><th>Item</th><th>Date</th><th>Amount</th><th>Status</th></tr>${S.buy.map(b => `<tr data-s="${esc(b.slice(0, 7).join(' ').toLowerCase())}"><td><b>${esc(b[0])}</b>${b[7].reference ? `<br><small>${esc(b[7].reference)}</small>` : ''}</td><td>${esc(b[1])}</td><td>${[].concat(b[2]).map(x => `<div>• ${esc(x)}</div>`).join('')}<small class="sub">${esc(b[3])}</small></td><td>${esc(b[4])}</td><td>${money(b[5])}</td><td>${chip(b[6])}${b[6] == 'Pending' ? ` <button class="btn alt sm" data-pay="${esc(b[0])}">Mark paid</button>` : ''}${b[7].voucher_url ? ` <a class="btn alt sm" href="${esc(b[7].voucher_url)}">Voucher</a>` : ''}</td></tr>`).join('')}</table></div></section>
 <section class="panel"><div class="ph"><h2>Spending by category</h2></div><div class="bars">${Object.entries(cats).map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><i data-w="${v / cm * 100}%"></i><b>RM${v.toLocaleString()}</b></div>`).join('')}</div></section></div>
 ${commitmentsView()}
 <section class="panel" style="margin-top:20px"><details><summary>Suppliers (${S.suppliers.length})</summary>
@@ -239,17 +210,23 @@ ${commitmentsView()}
     },
     payroll: payrollView,
     reports: reportsView,
-    preferences: () => `<div class="ph"><h1>Settings</h1><button id="save-workspace" class="btn" data-act="settings">Save settings</button></div><div class="grid2" style="margin-bottom:20px">
-      <section class="panel"><h2>Stall POS</h2>
-        <a href="/admin/pos-staff">Manage cashiers</a> · <a href="/pos/login">Cashier login</a>
-      </section>
-      <section class="panel"><h2>Data backup</h2><p class="sub">Download a copy of your records and settings.</p>
-        <form style="margin-top:12px" method="post" action="${esc($('meta[name=backup-url]').content)}">
-          <input type="hidden" name="_token" value="${esc(csrf)}"><button class="btn alt" type="submit">Download backup</button>
-        </form></section>
-      <section class="panel"><h2>Accounting</h2><p class="sub">Create liability and equity accounts in the chart, then record their balances in the journal.</p>
-        <div style="margin-top:12px"><a href="/admin/accounts">Chart of accounts</a> · <a href="/admin/journal#manual-entry">Manual journal entry</a></div>
-      </section></div><div class="grid2"><section class="panel"><h2 style="margin-bottom:8px">Theme</h2><p class="sub" style="margin-bottom:10px">Pick the look that suits your shop.</p>${Object.entries(THEMES).map(([k, v]) => `<div class="row"><span><i class="dot" style="background:${v[1]}"></i> ${v[0]}</span>${document.documentElement.dataset.theme == k ? '<span class="chip">Active</span>' : `<button class="btn alt" data-theme="${esc(k)}">Use ${v[0]}</button>`}</div>`).join('')}</section><section class="panel"><label>Default language<select id="default-language"><option value="ms" ${S.settingsLanguage === 'ms' ? 'selected' : ''}>Bahasa Melayu</option><option value="en" ${S.settingsLanguage === 'en' ? 'selected' : ''}>English</option></select></label><label class="chk"><input type="checkbox" id="quick-sale-custom" ${S.quickSaleCustomDraft ? 'checked' : ''}> <span>Allow custom items in Quick Sale</span></label><h2 style="margin-bottom:8px">Notifications</h2><div class="row"><span>Show new orders</span><input type="checkbox" data-n="email" ${S.notify.email ? 'checked' : ''}></div><div class="row"><span>Show unpaid supplier balances</span><input type="checkbox" data-n="push" ${S.notify.push ? 'checked' : ''}></div></section></div><div class="grid2" style="margin-top:20px"><section class="panel"><h2 style="margin-bottom:8px">Logo</h2><p class="sub" style="margin-bottom:12px">Upload an image to replace the castle in the sidebar.</p><div class="row"><img data-i="castle" alt="" style="width:64px;height:64px;object-fit:contain;background:var(--side);border-radius:6px;padding:6px"><span><label class="btn up" style="display:inline-block;margin:0">Change logo<input class="vh" id="logoIn" type="file" accept="image/*"></label> <button class="btn alt" data-logo="reset">Reset logo</button></span></div></section><section class="panel"><h2 style="margin-bottom:8px">Purchase budget</h2><p class="sub" style="margin-bottom:12px">Set a monthly limit. Purchases shows when you are near it.</p><label>Monthly purchase budget (MYR)<input id="budgetIn" type="number" step="0.01" min="0" value="${S.budget}"></label></section></div>${setDocs()}`
+    preferences: () => `<div class="ph"><h1>Settings</h1><button id="save-workspace" class="btn" data-act="settings">Save settings</button></div>
+      <div class="grid2"><section class="panel"><h2>Theme</h2>
+        ${Object.entries(THEMES).map(([k, [name, colour]]) => `<div class="row"><span><i class="dot" style="background:${colour}"></i> ${t(name)}</span>
+          ${document.documentElement.dataset.theme === k ? '<span class="chip">Active</span>' : `<button class="btn alt" data-theme="${esc(k)}">${t('Use theme')}</button>`}</div>`).join('')}</section>
+        <section class="panel"><h2>Mosque logo</h2><div class="row"><img data-i="mosque" alt="" width="64" height="64">
+          <span><label class="btn up" style="display:inline-block;margin:0">Change logo<input class="vh" id="logoIn" type="file" accept="image/*"></label>
+          <button class="btn alt" data-logo="reset">Reset logo</button></span></div>
+          <label>Default language<select id="default-language"><option value="ms" ${S.settingsLanguage === 'ms' ? 'selected' : ''}>Bahasa Melayu</option><option value="en" ${S.settingsLanguage === 'en' ? 'selected' : ''}>English</option></select></label></section>
+        <section class="panel"><h2>Data backup</h2>
+          <form style="margin-top:12px" method="post" action="${esc($('meta[name=backup-url]').content)}">
+            <input type="hidden" name="_token" value="${esc(csrf)}"><button class="btn alt" type="submit">Download backup</button>
+          </form></section>
+        <section class="panel"><h2>Accounting</h2>
+          <p><a href="/admin/accounts">Chart of accounts</a> · <a href="/admin/journal#manual-entry">Manual journal entry</a></p>
+          <label>Monthly purchase budget (MYR)<input id="budgetIn" type="number" step="0.01" min="0" value="${S.budget}"></label></section>
+      </div>${setDocs()}`
+
 };
 
 function seriesFor(range) {
@@ -306,11 +283,11 @@ function chart() {
 function render() {
     if (!workspaceReady) return;
     const hash = location.hash.slice(1);
-    const page = hash === 'receipts' ? 'transactions-receipts' : hash;
+    const page = ['transactions', 'transactions-receipts'].includes(hash) ? 'receipts' : hash;
     const mobile = document.documentElement.dataset.workspaceView === 'mobile';
     const v = Object.hasOwn(V, page) || (mobile && Object.hasOwn(mobileViews, page))
         ? page : mobile ? 'launcher' : 'overview';
-    const navPage = v === 'transactions-receipts' ? 'transactions' : v;
+    const navPage = v;
     const menuLink = $('#mobile-menu-link');
     if (menuLink) menuLink.hidden = v === 'launcher';
     $('#nav').innerHTML = NAV.map(([id, icon, label, href = `#${id}`]) => {

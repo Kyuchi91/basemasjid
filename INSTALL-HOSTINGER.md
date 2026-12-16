@@ -2,7 +2,7 @@
 
 This is the v1.0.0 release for a dedicated Hostinger PHP site or subdomain. Each masjid or surau gets its own installation and SQLite database. For a source checkout, install the production dependencies with `composer install --no-dev --optimize-autoloader` inside `public_html/_base_admin_private` before uploading. Use PHP 8.3 or newer with PDO SQLite for both the website and SSH. No frontend build is required.
 
-The mobile workspace uses an icon-based launcher. The launcher opens Quick Sale, invoice, quotation, and purchase forms directly. Users can switch to the full dashboard.
+The mobile workspace uses an icon-based launcher. The launcher opens receipt and cash voucher forms directly. Users can switch to the full dashboard.
 
 ## Upgrade an existing installation
 
@@ -22,7 +22,7 @@ The mobile workspace uses an icon-based launcher. The launcher opens Quick Sale,
    /opt/alt/php83/usr/bin/php artisan migrate:status
    ```
 
-5. Check that the migrations show **Ran**, including `2026_01_08_000000_add_stall_pos_access`, `2026_01_09_000000_add_pos_variable_price_to_products`, and `2026_01_10_000000_add_receipt_queue_numbers`. Open `/admin` with your existing login. **Transactions** contains the sales and receipt views. **Log out** is below your name in the sidebar.
+5. Check that the migrations show **Ran**, including `2026_01_11_000000_add_masjid_accounts`. Open `/admin` with your existing login. The **Resit** and **Baucar Bayaran** menus show each document register.
 
 ## Install on a new site
 
@@ -46,33 +46,21 @@ To create liability and equity accounts, open **Settings → Accounting → Char
 
 ## Print and download documents
 
-On a receipt, choose **Download PNG** to share it or **Print receipt** for a roll printer. Choose 80 mm or 58 mm under **Settings → Receipt settings**. Upload a receipt print logo there if your thermal printer needs a different logo from the one used in PNG downloads. The print dialog is given the receipt number as its suggested PDF filename. For invoices and quotations, use **Print (A4)** or **Download PDF (A4)**. Both use the document number and issue date in the suggested PDF filename. Select the matching paper size if your printer overrides the default.
+On a receipt, choose **Download PNG** to share it or **Print receipt** for a roll printer. Choose 80 mm or 58 mm under **Settings → Receipt settings**. Upload a receipt print logo there if your thermal printer needs a different logo from the one used in PNG downloads. The print dialog is given the receipt number as its suggested PDF filename. Voucher PDF files and print jobs use the voucher number as the suggested filename. Select the matching paper size if your printer overrides the default.
 
-## Quick Sale and product stock
+## Cash payment vouchers
 
-To allow custom items, enable **Allow custom items in Quick Sale** in Settings and save. In **Products → Edit**, untick **Deduct stock when sold** to sell a catalog item without reducing its stock or requiring a positive stock count. This applies to Quick Sale, direct invoices, and quotations converted into invoices.
-
-## Stall POS and pickup numbers
-
-Open **Stall POS** from the sidebar. Manage cashier accounts in Settings. When queue numbers are enabled in **Receipt settings**, select **Add queue number** at checkout for customers who need to wait. The same daily sequence is used in Stall POS and Quick Sale.
-
-## Mobile workspace
-
-Open `/admin/mobile` or choose **Mobile view** from the regular dashboard. Tap an icon to open its section or entry form. **Full view** switches back, and the browser remembers your choice.
-
-## Set up payment QR
-
-Open **Settings → Payment QR code**, upload the PNG or JPEG from your payment provider, and click **Save settings**. The saved image appears on both paid and unpaid invoices, including when printed. Remove or replace it in the same setting. Open a test invoice and check that the printed code scans to the intended payment destination.
+Use **Baucar Bayaran → Baucar tunai baharu** for a direct cash payout. A purchase marked paid in cash already has a voucher in its purchase row and in the voucher register. Use **Muat turun PDF (A4)** or **Cetak (A4)** to give the recipient a copy.
 
 ## Add Base Masjid to an Android home screen
 
-Open `/admin` in Chrome and use **Add to Home screen** or **Install** from the browser menu. Remove and recreate older shortcuts to pick up the Base Masjid castle icon. The launcher uses the built-in Base Masjid logo.
+Open `/admin` in Chrome and use **Add to Home screen** or **Install** from the browser menu. Remove and recreate older shortcuts to pick up the Base Masjid mosque icon. The launcher uses the built-in Base Masjid logo.
 
 If you use a custom landing page and also want installation from there, add these links inside its `<head>`:
 
 ```html
 <link rel="manifest" href="/app.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="/art/launcher-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/art/mosque-launcher-192.png">
 ```
 
 The launcher icon and loading indicator update requires no database migration.

@@ -11,6 +11,34 @@ const formattedPayment = (id, earliest, number) => modal('Record payment',
         if (number) opendoc(number);
     });
 
+function treasuryForm(voucher, fromLauncher) {
+    const kind = voucher ? 'voucher' : 'receipt';
+    const requestId = crypto.randomUUID();
+    const categories = S.treasuryAccounts.filter(account => account.type === (voucher ? 'expense' : 'income'));
+    const defaultCode = voucher ? '5900' : '4100';
+    const paymentOptions = voucher ? '' : `<label>Payment method<select id="treasury-method">
+      <option value="cash">Cash</option><option value="bank">Bank</option><option value="qr">QR Code</option>
+      </select></label>`;
+    modal(voucher ? 'New cash voucher' : 'New receipt', `
+      <label>${voucher ? 'Recipient' : 'Received from'}<input id="treasury-party" maxlength="160" required></label>
+      <label>Description<input id="treasury-purpose" maxlength="160" required></label>
+      <label>Category<select id="treasury-category" required>${categories.map(account => `<option value="${esc(account.code)}" ${account.code === defaultCode ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}</select></label>
+      <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${S.today}" required></label>
+      <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required></label>
+      ${paymentOptions}
+      <label>Reference number (optional)<input id="treasury-reference" maxlength="120"></label>`,
+    voucher ? 'Save voucher' : 'Save receipt', async () => {
+        if (!validDialog()) return false;
+        const result = await saveRecord(kind, {
+            request_id: requestId, party: at('treasury-party'), purpose: at('treasury-purpose'),
+            day: at('treasury-day'), amount: at('treasury-amount'), category: at('treasury-category'),
+            payment_reference: at('treasury-reference'), ...(voucher ? {} : { method: at('treasury-method') }),
+        }, voucher ? 'Voucher saved.' : 'Receipt saved.');
+        $('#dlg').close();
+        if (voucher || !openReceipt(result.number)) location.assign(result.url);
+    }, { list: fromLauncher ? (voucher ? ['#vouchers', 'View vouchers'] : ['#receipts', 'View receipts']) : null });
+}
+
 function purchaseForm(fromLauncher = false) {
     const request_id = crypto.randomUUID();
     modal('New purchase', `<label>Supplier<input id="f1" list="purchase-suppliers" maxlength="160" autocomplete="off"></label>
@@ -198,10 +226,6 @@ function productForm(id) {
 
 function showNotifications() {
     const rows = [];
-    if (S.notify.email) {
-        rows.push(...S.sales.slice(0, 5).map(row =>
-            `<li>${esc(row.number)} · ${esc(row.party)} · ${money(row.amount)}</li>`));
-    }
     if (S.notify.push) {
         rows.push(...S.buy.filter(row => row[6] === 'Pending').slice(0, 5).map(row =>
             `<li>${esc(row[1])} · ${money(row[5])} · ${t('Unpaid')}</li>`));
@@ -298,11 +322,9 @@ document.addEventListener('click', e => {
         case 'supplier': return supplierForm();
         case 'emp': return employeeForm();
         case 'cust': return customerForm();
-        case 'new-invoice': return documentForm('invoice', d.launcher !== undefined);
-        case 'quick-sale': return quickSaleForm();
+        case 'receipt': return treasuryForm(false, d.launcher !== undefined);
+        case 'voucher': return treasuryForm(true, d.launcher !== undefined);
         case 'mobile-notifications': return showNotifications();
-        case 'quote': return documentForm('quote', d.launcher !== undefined);
-        case 'prod': return productForm();
         case 'settings': return saveSettings();
     }
 });
@@ -328,8 +350,6 @@ document.addEventListener('change', e => {
     }
     if (field.id === 'default-language') S.settingsLanguage = field.value;
     if (field.id === 'receipt-paper-width') S.receiptPaperWidthDraft = field.value;
-    if (field.id === 'receipt-queue-enabled') S.receiptQueueEnabledDraft = field.checked;
-    if (field.id === 'quick-sale-custom') S.quickSaleCustomDraft = field.checked;
     if (field.dataset.n) S.notify[field.dataset.n] = field.checked;
     if (field.dataset.tp && field.type === 'checkbox') {
         S.tpl[S.pk][field.dataset.tp] = field.checked;

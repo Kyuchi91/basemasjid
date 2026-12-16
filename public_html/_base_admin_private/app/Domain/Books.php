@@ -37,6 +37,17 @@ final class Books
         return 'RCT-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
     }
 
+    public static function voucherNumber(int $id): string
+    {
+        return 'VCR-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+    }
+
+    public function vouchers(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('documents')->whereNotNull('paid_on')->where('paid_account', self::CASH)
+            ->whereIn('kind', ['voucher', 'supplier']);
+    }
+
     public static function paymentRules(): array
     {
         return [
@@ -263,6 +274,45 @@ final class Books
         $this->journal->post(
             $data['posted_on'], $data['memo'], $lines, 'movement', requestId: $data['request_id']
         );
+    }
+
+    public function treasuryDocument(string $kind, array $data): array
+    {
+        return DB::transaction(function () use ($kind, $data) {
+            $voucher = $kind === 'voucher';
+            $day = $data['day'];
+            $amount = Money::sen($data['amount']);
+            $payment = $this->paymentDetails([...$data, 'method' => $voucher ? 'cash' : $data['method']]);
+            $created = DB::table('documents')->insertOrIgnore([
+                'request_id' => $data['request_id'], 'kind' => $kind, 'party' => $data['party'],
+                'issued_on' => $day, 'paid_on' => $day, 'amount' => $amount, ...$payment,
+            ]);
+            $id = DB::table('documents')->where('request_id', $data['request_id'])->where('kind', $kind)->value('id');
+            if ($id === null) {
+                throw ValidationException::withMessages(['request_id' => 'That form was already used. Open a new form.']);
+            }
+
+            if ($created) {
+                $this->saveDocumentLines($id, [[
+                    'description' => $data['purpose'], 'quantity' => 1, 'unit_price' => $amount,
+                ]]);
+                $lines = $voucher
+                    ? $this->pair($data['category'], self::CASH, $amount)
+                    : $this->pair($payment['paid_account'], $data['category'], $amount);
+                if (! $voucher) {
+                    $this->createReceipt($id, $day, $amount, $payment);
+                }
+                $number = $voucher ? self::voucherNumber($id) : self::receiptNumber($this->receiptId($id));
+                $this->journal->post($day, $number.' · '.$data['purpose'], $lines, $kind, $id);
+            }
+
+            return ['id' => $voucher ? $id : $this->receiptId($id)];
+        });
+    }
+
+    private function receiptId(int $documentId): int
+    {
+        return DB::table('customer_receipts')->where('document_id', $documentId)->value('id');
     }
 
     public function manual(array $data): void

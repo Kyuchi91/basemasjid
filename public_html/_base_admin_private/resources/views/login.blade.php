@@ -2,7 +2,7 @@
 @section('title', 'Log in')
 @section('content')
     <section class="panel">
-        <img src="{{ asset('art/castle.png') }}" alt="" width="62" height="62">
+        <img src="{{ asset('art/mosque.png') }}" alt="" width="62" height="62">
         <h1>{{ config('app.name') }}</h1>
         <form method="post" action="{{ route('login.submit') }}" class="book-form">
             @csrf

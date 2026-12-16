@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="manifest" href="/app.webmanifest">
-    <link rel="icon" type="image/png" sizes="192x192" href="/art/launcher-192.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/art/mosque-launcher-192.png">
     <title>@yield('title') · {{ $branding['company'] ?? config('app.name') }}</title>
-    <link rel="stylesheet" href="{{ asset('base.css') }}">
-    <link rel="stylesheet" href="{{ asset('app.css') }}">
+    <link rel="stylesheet" href="{{ asset('base.css') }}?v={{ config('app.asset_revision') }}">
+    <link rel="stylesheet" href="{{ asset('app.css') }}?v={{ config('app.asset_revision') }}">
     <script src="{{ asset('app.js') }}" defer></script>
     @stack('document-output')
 </head>
@@ -16,12 +16,12 @@
     <div class="book-shell">
         <aside class="book-side">
             <a class="brand" href="{{ route('home') }}">
-                <img src="{{ asset('art/castle.png') }}" alt="" width="48" height="48">
+                <img src="{{ data_get(json_decode($branding['workspace'] ?? '{}', true), 'logo') ?: asset('art/mosque.png') }}" alt="" width="48" height="48">
                 <b>{{ $branding['company'] }}</b>
             </a>
             <nav aria-label="Main navigation">
                 @foreach ([
-                    ['home', 'home', 'Overview'], ['invoices', 'package', 'Invoices'],
+                    ['home', 'home', 'Overview'],
                     ['suppliers', 'customers', 'Suppliers'], ['journal', 'coins', 'Journal'],
                     ['accounts', 'product-tag', 'Accounts'], ['reports', 'reports', 'Reports'],
                     ['settings', 'settings', 'Settings'],
@@ -32,7 +32,6 @@
                     </a>
                 @endforeach
             </nav>
-            <img class="book-bonsai" src="{{ asset('art/bonsai.png') }}" alt="" width="90" height="90">
         </aside>
         <main class="book-main">
             <header class="book-top">

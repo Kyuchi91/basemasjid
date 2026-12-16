@@ -2,9 +2,9 @@
 
 The app is Laravel and SQLite with Blade and plain JavaScript. `public_html/_base_admin_private` contains server code, migrations, and tests. `public_html/workspace` contains the dashboard assets. The build identifier in `config/app.php` is used to refresh cached assets.
 
-## POS
+## Receipts and cash vouchers
 
-Start with `app/Domain/QuickSales.php`. It looks up catalog prices on the server, enforces the installation’s custom item policy, and handles a retried sale submission by its request UUID. `Books::quickSale()` saves the sale, stock deductions for tracked products, journal and customer receipt in one database transaction. A POS can use that flow from a separate authenticated controller and view. Keep the same request UUID when retrying a submission. For features such as split tenders or returns, extend the data model first so the sale and its settlements can be traced to the ledger.
+The receipt and voucher forms submit a request UUID. `Books::treasuryDocument()` records the document and posts it to the journal in one database transaction. Repeat submissions reuse the same record. The voucher register also includes purchases settled in cash, using their original payment posting.
 
 ## Accounting
 
