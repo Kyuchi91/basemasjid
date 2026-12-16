@@ -80,5 +80,5 @@
             <p class="sub">Merangkumi semua akaun tunai dan bank bagi bulan yang dipilih. Pindahan dalaman dikecualikan.</p>
         @endif
     </article>
-    @include('monthly-statement-pdf-data')
+    @include('statement-pdf-data')
 @endsection

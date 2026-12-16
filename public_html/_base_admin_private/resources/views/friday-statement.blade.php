@@ -8,15 +8,12 @@
     @php
         $money = fn ($sen) => \App\Domain\Money::decimal((int) $sen, true);
         $date = fn ($day) => \Carbon\CarbonImmutable::parse($day)->format('d/m/Y');
-        $period = $date($weeks[0]['from']).' – '.$date($weeks[array_key_last($weeks)]['to']);
         $weekPeriod = fn ($week) => $date($week['from']).' – '.$date($week['to']);
-        $note = 'Minggu Isnin hingga Ahad, mengikut tarikh catatan dalam bulan yang dipilih.';
-        $filename = 'Penyata-Kutipan-Jumaat-'.$month;
     @endphp
     <div class="book-heading no-print" lang="ms">
         <a class="btn alt" href="{{ route('transactions', ['month' => $month]) }}">Kembali ke Transaksi</a>
         <div class="book-actions">
-            <button class="btn" type="button" data-statement-download="{{ $filename }}">Muat Turun PDF (A4)</button>
+            <button class="btn" type="button" data-statement-download="{{ $statementPdf['filename'] }}">Muat Turun PDF (A4)</button>
             <button class="btn alt" type="button" data-print>Cetak</button>
         </div>
     </div>
@@ -30,7 +27,7 @@
         <header class="book-heading statement-header"><div>
             <p class="sub">{{ $branding['company'] }}</p>
             <h1>Penyata Kutipan Jumaat</h1>
-            <p class="sub">{{ $period }}</p>
+            <p class="sub">{{ $statementPdf['period'] }}</p>
         </div></header>
         <div class="book-table" tabindex="0" role="region" aria-label="Kutipan Jumaat mengikut minggu">
             <table>
@@ -44,18 +41,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="sub">{{ $note }}</p>
+        <p class="sub">{{ $statementPdf['note'] }}</p>
     </article>
-    @include('statement-pdf-data', ['statementData' => [
-        'title' => 'Penyata Kutipan Jumaat',
-        'scope' => 'friday',
-        'period' => $period,
-        'entries' => array_map(
-            fn ($week, $index) => ['Minggu '.($index + 1), $weekPeriod($week), $money($week['amount'])],
-            $weeks,
-            array_keys($weeks),
-        ),
-        'totalReceived' => $money($total),
-        'note' => $note,
-    ]])
+    @include('statement-pdf-data')
 @endsection

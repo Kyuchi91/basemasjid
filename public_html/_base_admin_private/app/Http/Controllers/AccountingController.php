@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Books;
 use App\Domain\GeminiConnection;
 use App\Domain\Money;
+use App\Domain\StatementPdf;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -26,14 +27,21 @@ final class AccountingController
 
     private function page(string $view, array $data = []): View
     {
+        $data['branding'] ??= $this->branding();
+
         return view($view, $data + [
-            'branding' => DB::table('settings')->whereIn('key', ['company', 'theme', 'footer', 'workspace', 'statement_signatories'])->pluck('value', 'key')->all() + [
-                'company' => config('app.name'), 'theme' => 'sakura', 'footer' => '',
-            ],
             'themes' => self::THEMES,
             'cashAccounts' => Books::cashAccounts()->orderBy('code')->pluck('name', 'code')->all(),
             'today' => today()->toDateString(),
         ]);
+    }
+
+    private function branding(): array
+    {
+        return DB::table('settings')->whereIn('key', ['company', 'theme', 'footer', 'workspace', 'statement_signatories'])
+            ->pluck('value', 'key')->all() + [
+                'company' => config('app.name'), 'theme' => 'sakura', 'footer' => '',
+            ];
     }
 
     public function overview(): View
@@ -270,22 +278,22 @@ final class AccountingController
         return $this->page('reports', compact('from', 'to', 'rows'));
     }
 
-    public function monthlyStatement(Request $request): View
+    public function monthlyStatement(Request $request): View|JsonResponse
     {
         return $this->cashflowStatement($request);
     }
 
-    public function incomeStatement(Request $request): View
+    public function incomeStatement(Request $request): View|JsonResponse
     {
         return $this->cashflowStatement($request, 'income');
     }
 
-    public function expenseStatement(Request $request): View
+    public function expenseStatement(Request $request): View|JsonResponse
     {
         return $this->cashflowStatement($request, 'expense');
     }
 
-    private function cashflowStatement(Request $request, ?string $scope = null): View
+    private function cashflowStatement(Request $request, ?string $scope = null): View|JsonResponse
     {
         $period = $this->statementMonth($request);
         $month = $period->format('Y-m');
@@ -306,7 +314,9 @@ final class AccountingController
         }
         $filename = $filenamePrefix.'-'.$month;
 
-        return $this->page('monthly-statement', compact('month', 'from', 'to', 'scope', 'title', 'filename', 'statementRoute') + $statement);
+        $data = compact('month', 'from', 'to', 'scope', 'title', 'filename', 'statementRoute') + $statement;
+
+        return $this->statementPage($request, 'monthly-statement', $data, StatementPdf::cashflow($data));
     }
 
     public function transactions(Request $request): JsonResponse|RedirectResponse
@@ -332,7 +342,7 @@ final class AccountingController
         ]);
     }
 
-    public function fridayStatement(Request $request): View
+    public function fridayStatement(Request $request): View|JsonResponse
     {
         $period = $this->statementMonth($request);
         $month = $period->format('Y-m');
@@ -348,7 +358,33 @@ final class AccountingController
         }
         $total = (int) $daily->sum('amount');
 
-        return $this->page('friday-statement', compact('month', 'weeks', 'total'));
+        return $this->statementPage($request, 'friday-statement', compact('month', 'weeks', 'total'),
+            StatementPdf::friday($month, $weeks, $total));
+    }
+
+    public function annualStatement(Request $request): JsonResponse
+    {
+        $year = $request->validate(['year' => ['required', 'string', 'regex:/\A(?!0000)[0-9]{4}\z/']])['year'];
+        $from = $year.'-01-01';
+        $to = $year.'-12-31';
+        $pdf = StatementPdf::annual($year, $from, $to, $this->books->reports($from, $to));
+
+        return $this->statementJson(StatementPdf::branded($pdf, $this->branding()));
+    }
+
+    private function statementPage(Request $request, string $view, array $data, array $pdf): View|JsonResponse
+    {
+        $branding = $this->branding();
+        $statementPdf = StatementPdf::branded($pdf, $branding);
+
+        return $request->expectsJson()
+            ? $this->statementJson($statementPdf)
+            : $this->page($view, $data + compact('branding', 'statementPdf'));
+    }
+
+    private function statementJson(array $pdf): JsonResponse
+    {
+        return response()->json($pdf)->header('Cache-Control', 'private, no-store');
     }
 
     private function statementMonth(Request $request): CarbonImmutable

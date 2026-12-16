@@ -50,17 +50,38 @@ function mountAssistant() {
         list.className = 'assistant-documents';
         for (const documentInfo of documents) {
             const item = document.createElement('li');
+            const heading = document.createElement('strong');
+            heading.textContent = documentInfo.label;
+            item.append(heading);
             if (documentInfo.url) {
-                const link = document.createElement('a');
-                link.href = documentInfo.url;
-                link.target = '_blank';
-                link.rel = 'noopener';
-                link.textContent = documentInfo.label + ' ↗';
-                item.append(link);
+                const actions = document.createElement('div');
+                actions.className = 'assistant-document-actions';
+                const view = document.createElement('a');
+                view.href = documentInfo.url;
+                view.target = '_blank';
+                view.rel = 'noopener';
+                view.textContent = 'Buka laporan ↗';
+                view.setAttribute('aria-label', 'Buka '+documentInfo.label);
+                actions.append(view);
+                if (documentInfo.pdf_url) {
+                    const download = document.createElement('button');
+                    download.type = 'button';
+                    download.className = 'btn alt sm';
+                    download.dataset.statementDownload = '';
+                    download.dataset.statementUrl = documentInfo.pdf_url;
+                    download.textContent = 'Muat turun PDF';
+                    download.setAttribute('aria-label', 'Muat turun PDF '+documentInfo.label);
+                    actions.append(download);
+                }
+                const status = document.createElement('small');
+                status.dataset.statementStatus = '';
+                status.setAttribute('role', 'status');
+                item.dataset.statementResult = '';
+                item.append(actions, status);
             } else {
                 const unavailable = document.createElement('small');
                 unavailable.textContent = 'Tiada rekod';
-                item.append(documentInfo.label, unavailable);
+                item.append(unavailable);
             }
             list.append(item);
         }

@@ -102,8 +102,18 @@ dialog.assistant {
     border-radius: .6rem;
 }
 
+.assistant-document-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: .85rem;
+    row-gap: .35rem;
+    margin-top: .35rem;
+}
+
 .assistant-documents a { font-weight: 800; }
 .assistant-documents small { display: block; }
+.assistant-documents small:empty { display: none; }
 
 .assistant-composer {
     grid-area: composer;

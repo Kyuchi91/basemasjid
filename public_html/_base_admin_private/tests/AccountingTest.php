@@ -358,6 +358,7 @@ final class AccountingTest extends TestCase
         $this->assertSame(1, preg_match('/<script type="application\/json" id="monthly-statement-pdf-data">(.*?)<\/script>/s',
             $response->getContent(), $match));
         $data = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->getJson('/admin/reports/monthly-statement?month=2024-08')->assertOk()->assertExactJson($data);
         $this->assertStringEndsWith('/art/mosque.png', $data['logo']);
         $this->assertSame('Masjid Al-Amanah', $data['mosque']);
         $this->assertContains('No. pendaftaran MAS-112', $data['particulars']);

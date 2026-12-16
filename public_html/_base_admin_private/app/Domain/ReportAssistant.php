@@ -117,6 +117,9 @@ final class ReportAssistant
             $documents[] = [
                 'label' => $label.' · '.($annual ? $period : $start->locale('ms')->translatedFormat('F Y')),
                 'url' => $url,
+                'pdf_url' => $exists && $annual
+                    ? route('reports.annual-statement', ['year' => $period], absolute: false)
+                    : $url,
             ];
         }
 
@@ -129,7 +132,7 @@ final class ReportAssistant
             $status === 'unsupported' => 'Saya boleh membantu mencari penyata bulanan, laporan tahunan, penyata pendapatan dan perbelanjaan, serta penyata kutipan Jumaat.',
             $status === 'clarify' || $documents === [] => 'Nyatakan jenis laporan dan tempohnya. Contoh: Penyata bulanan Ogos 2024.',
             ! array_filter(array_column($documents, 'url')) => 'Tiada rekod untuk laporan dan tempoh yang diminta.',
-            default => 'Buka laporan di bawah untuk melihat dan menyimpan PDF.',
+            default => 'Buka laporan atau muat turun PDF di bawah.',
         };
 
         return compact('message', 'transcript', 'documents');

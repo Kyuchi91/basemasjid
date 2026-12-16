@@ -23,6 +23,8 @@ final class ReportAssistantTest extends TestCase
     public function test_assistant_reads_only_existing_reports_for_the_requested_dates(): void
     {
         $this->postJson(self::PATH, ['message' => 'Penyata Bulanan'])->assertUnauthorized();
+        $this->getJson('/admin/reports/monthly-statement?month=2024-08')->assertUnauthorized();
+        $this->getJson('/admin/reports/annual-statement?year=2024')->assertUnauthorized();
         $this->signIn();
         $path = '/admin/workspace/receipt';
         $this->postJson($path, [
@@ -53,7 +55,28 @@ final class ReportAssistantTest extends TestCase
             ->assertJsonPath('documents.3.url', null)
             ->assertJsonPath('documents.4.url', '/admin/reports/expense-statement?month=2025-06')
             ->assertJsonPath('documents.5.url', '/admin#reports?year=2024')
-            ->assertJsonPath('documents.6.url', null);
+            ->assertJsonPath('documents.6.url', null)
+            ->assertJsonPath('documents.0.pdf_url', '/admin/reports/monthly-statement?month=2024-08')
+            ->assertJsonPath('documents.1.pdf_url', '/admin/reports/friday-collections?month=2024-08')
+            ->assertJsonPath('documents.2.pdf_url', null)
+            ->assertJsonPath('documents.3.pdf_url', null)
+            ->assertJsonPath('documents.4.pdf_url', '/admin/reports/expense-statement?month=2025-06')
+            ->assertJsonPath('documents.5.pdf_url', '/admin/reports/annual-statement?year=2024')
+            ->assertJsonPath('documents.6.pdf_url', null);
+
+        $this->getJson('/admin/reports/monthly-statement?month=2024-08')->assertOk()
+            ->assertJsonPath('filename', 'Penyata-Bulanan-2024-08')->assertJsonPath('totalReceived', '150.00');
+        $this->getJson('/admin/reports/income-statement?month=2024-08')->assertOk()
+            ->assertJsonPath('filename', 'Penyata-Pendapatan-2024-08')->assertJsonPath('totalReceived', '150.00');
+        $this->getJson('/admin/reports/friday-collections?month=2024-08')->assertOk()
+            ->assertJsonPath('filename', 'Penyata-Kutipan-Jumaat-2024-08')->assertJsonPath('totalReceived', '150.00');
+        $this->getJson('/admin/reports/expense-statement?month=2025-06')->assertOk()
+            ->assertJsonPath('filename', 'Penyata-Perbelanjaan-2025-06')->assertJsonPath('totalPaid', '35.00');
+        $this->getJson('/admin/reports/annual-statement?year=2024')->assertOk()
+            ->assertJsonPath('filename', 'Laporan-Tahunan-2024')->assertJsonCount(2, 'sections')
+            ->assertJsonPath('sections.0.rows.0.1', '150.00')
+            ->assertJsonPath('sections.1.rows.0.1', '150.00');
+        $this->getJson('/admin/reports/annual-statement?year=0000')->assertUnprocessable();
 
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->hasHeader('x-goog-api-key', 'fake-assistant-key')

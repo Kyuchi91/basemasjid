@@ -269,12 +269,13 @@ async function statementLogo(source) {
     }
 }
 
-function buildMonthlyStatementPdf(pdf, statement, logo) {
+function buildStatementPdf(pdf, statement, logo) {
     const title = statement.title ?? 'Penyata Bulanan';
     const scoped = statement.scope === 'income' || statement.scope === 'expense';
     const income = statement.scope === 'income';
     const friday = statement.scope === 'friday';
-    const cashflow = !scoped && !friday;
+    const annual = statement.scope === 'annual';
+    const cashflow = !scoped && !friday && !annual;
     const margin = 14;
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
@@ -288,16 +289,17 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     const rowFont = 8.5;
     const lineHeight = 4.15;
     const padding = 2.15;
-    const columnWidths = friday ? [33, width - 69, 36]
+    const columnWidths = annual ? [width - 38, 38] : friday ? [33, width - 69, 36]
         : scoped ? [22, 72, width - 123, 29] : [22, 57, 39, 21, 21, width - 160];
     const commonHeaders = ['Tarikh', 'Butiran / Kategori', 'Akaun / Kaedah'];
-    const headers = friday ? ['Minggu', 'Tempoh', 'Kutipan (RM)']
+    const headers = annual ? ['Butiran / Akaun', 'Amaun (RM)'] : friday ? ['Minggu', 'Tempoh', 'Kutipan (RM)']
         : scoped ? [...commonHeaders, income ? 'Masuk (RM)' : 'Keluar (RM)']
             : [...commonHeaders, 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
-    const tableTitle = friday ? 'KUTIPAN JUMAAT MENGIKUT MINGGU' : 'AKTIVITI ALIRAN TUNAI';
+    const tableTitle = annual ? 'RINGKASAN KEWANGAN TAHUNAN'
+        : friday ? 'KUTIPAN JUMAAT MENGIKUT MINGGU' : 'AKTIVITI ALIRAN TUNAI';
     let offset = margin;
     const columns = columnWidths.map((size, index) => {
-        const column = { x: offset, size, numeric: index >= (friday ? 2 : 3) };
+        const column = { x: offset, size, numeric: index >= (annual ? 1 : friday ? 2 : 3) };
         offset += size;
         return column;
     });
@@ -346,7 +348,7 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
         font(17, true, green);
         pdf.text(title, right, top + 4.5, { align: 'right' });
         font(9, false, muted);
-        pdf.text(friday ? 'Kutipan Mengikut Minggu' : 'Aliran Tunai Masjid', right, top + 10, { align: 'right' });
+        pdf.text(annual ? 'Laporan Kewangan Masjid' : friday ? 'Kutipan Mengikut Minggu' : 'Aliran Tunai Masjid', right, top + 10, { align: 'right' });
         font(8, true);
         pdf.text('TEMPOH PENYATA', right, top + 17, { align: 'right' });
         font(9);
@@ -402,18 +404,26 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     }
 
     pageHeader(true);
-    if (cashflow) transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
-    statement.entries.forEach((entry, index) => {
-        const row = scoped ? [...entry.slice(0, 3), entry[income ? 3 : 4]] : entry;
-        transactionRow(row, false, index % 2 === 1);
-    });
-    if (!statement.entries.length) transactionRow(['', 'Tiada transaksi untuk bulan ini.']);
-    const totals = friday ? ['', 'Jumlah Bulanan', statement.totalReceived]
-        : scoped ? [statement.to, income ? 'Jumlah Pendapatan' : 'Jumlah Perbelanjaan', '', income ? statement.totalReceived : statement.totalPaid]
-        : [statement.to, 'Baki Akhir', '', statement.totalReceived, statement.totalPaid, statement.closing];
-    transactionRow(totals, true);
+    if (annual) {
+        for (const section of statement.sections) {
+            if (y + 2 * (lineHeight + 2 * padding) > bottom) pageHeader(true, true);
+            transactionRow([section.title, ''], true);
+            section.rows.forEach(([label, amount, total], index) => transactionRow([label, amount], total === true, index % 2 === 1));
+        }
+    } else {
+        if (cashflow) transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
+        statement.entries.forEach((entry, index) => {
+            const row = scoped ? [...entry.slice(0, 3), entry[income ? 3 : 4]] : entry;
+            transactionRow(row, false, index % 2 === 1);
+        });
+        if (!statement.entries.length) transactionRow(['', 'Tiada transaksi untuk bulan ini.']);
+        const totals = friday ? ['', 'Jumlah Bulanan', statement.totalReceived]
+            : scoped ? [statement.to, income ? 'Jumlah Pendapatan' : 'Jumlah Perbelanjaan', '', income ? statement.totalReceived : statement.totalPaid]
+            : [statement.to, 'Baki Akhir', '', statement.totalReceived, statement.totalPaid, statement.closing];
+        transactionRow(totals, true);
+    }
 
-    const note = friday ? statement.note
+    const note = (annual || friday) ? statement.note
         : scoped ? 'Merangkumi semua akaun tunai dan bank bagi bulan yang dipilih. Pindahan dalaman dikecualikan.'
         : 'Baki merangkumi tunai dan semua akaun bank. Pindahan dalaman tidak mengubah jumlah baki.';
     const signatures = [
@@ -454,16 +464,31 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     pdf.setProperties({ title, subject: statement.period, author: statement.mosque });
 }
 
-async function downloadMonthlyStatementPdf(button) {
+async function downloadStatementPdf(button) {
+    const status = button.closest('[data-statement-result]')?.querySelector('[data-statement-status]');
     setButtonBusy(button, true);
+    if (status) status.textContent = 'Menyediakan PDF…';
     try {
-        const statement = JSON.parse(document.getElementById('monthly-statement-pdf-data').textContent);
+        const url = button.dataset.statementUrl;
+        let statement;
+        if (url) {
+            const response = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+            if (!response.ok) throw new Error('Statement data unavailable.');
+            statement = await response.json();
+        } else {
+            statement = JSON.parse(document.getElementById('monthly-statement-pdf-data').textContent);
+        }
+        const filename = statement.filename || button.dataset.statementDownload;
+        if (!filename) throw new Error('Statement filename missing.');
         const [, logo] = await Promise.all([loadDocumentLibrary('jspdf-4.2.1'), statementLogo(statement.logo)]);
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
-        buildMonthlyStatementPdf(pdf, statement, logo);
-        pdf.save(button.dataset.statementDownload + '.pdf');
+        buildStatementPdf(pdf, statement, logo);
+        pdf.save(filename + '.pdf');
+        if (status) status.textContent = '';
     } catch {
-        showOutputError('Penyata PDF tidak dapat dimuat turun. Sila cuba lagi.');
+        const message = 'PDF tidak dapat dimuat turun. Sila cuba lagi.';
+        if (status) status.textContent = message;
+        else showOutputError(message);
     } finally {
         setButtonBusy(button, false);
     }
@@ -473,7 +498,7 @@ document.addEventListener('click', event => {
     const button = event.target.closest('[data-statement-download], [data-document-download], [data-receipt-download], [data-document-print], [data-receipt-print]');
     if (!button || button.disabled) return;
     if (button.hasAttribute('data-statement-download')) {
-        downloadMonthlyStatementPdf(button);
+        downloadStatementPdf(button);
         return;
     }
     const source = button.dataset.outputSource
