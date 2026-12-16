@@ -12,7 +12,7 @@
         $logo = ($workspace['logo'] ?? null) ?: asset('art/mosque.png');
     @endphp
     <div class="book-heading no-print" lang="ms">
-        <a href="{{ route('home') }}#vouchers">← Baucar</a>
+        <a href="{{ route('home') }}#expenses">← Perbelanjaan</a>
         <div class="book-actions">
             <button class="btn" type="button" data-document-download="{{ $number }}">Muat turun PDF (A4)</button>
             <button class="btn alt" type="button" data-document-print="{{ $number }}">Cetak (A4)</button>

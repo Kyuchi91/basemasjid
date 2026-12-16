@@ -154,3 +154,16 @@ Object.assign(MS, {
   'Weekly':'Mingguan', 'Monthly':'Bulanan', 'Yearly':'Tahunan', 'Next due date':'Tarikh akhir seterusnya',
   'Stop commitment':'Hentikan komitmen', 'Record purchase':'Rekod pembelian'
 });
+
+Object.assign(MS, {
+    'Income': 'Pendapatan',
+    'Expenses': 'Perbelanjaan',
+    'Record income': 'Rekod pendapatan',
+    'Record expense': 'Rekod perbelanjaan',
+    'Record Friday collection': 'Rekod Kutipan Jumaat',
+    'Friday collection statement': 'Penyata Kutipan Jumaat',
+    'Save expense': 'Simpan perbelanjaan',
+    'Expense saved.': 'Perbelanjaan disimpan.',
+    'Find expense': 'Cari perbelanjaan',
+    'No matching expenses.': 'Tiada perbelanjaan yang sepadan.',
+});

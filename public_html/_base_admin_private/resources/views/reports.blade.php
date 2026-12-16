@@ -20,6 +20,7 @@
     <div class="book-heading"><div><h1>Reports</h1><p class="sub">{{ $branding['company'] }} · MYR</p></div>
         <div class="book-actions no-print">
             <a class="btn alt" href="{{ route('reports.monthly-statement') }}">Monthly statement</a>
+            <a class="btn alt" href="{{ route('reports.friday-statement') }}">Penyata Kutipan Jumaat</a>
             <button class="btn alt" type="button" data-print>Print reports</button>
         </div>
     </div>

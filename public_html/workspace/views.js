@@ -10,13 +10,15 @@ const sr = (label, value, cls = '') => `<tr class="${cls}"><td>${esc(label)}</td
 
 function rctl() {
     const p = S.rp, annual = p.k === 'y', daily = p.k === 'd';
+    const statementMonth = encodeURIComponent((annual ? S.today : p.v).slice(0, 7));
     const choices = annual ? [...new Set(periods().map(m => m.slice(0, 4)))].map(y => [y, y]) : periods().map(m => [m, monthLabel(m)]);
     return `<div class="toolbar no-print"><h1>Reports</h1>
         <div class="seg" role="group" aria-label="Report period" style="margin-left:auto">
         ${Object.entries({ d: 'Daily', m: 'Monthly', y: 'Yearly' }).map(([key, label]) =>
             `<button data-rk="${key}" class="${p.k === key ? 'on' : ''}" aria-pressed="${p.k === key}">${label}</button>`).join('')}</div>
         ${daily ? `<input type="date" class="rs" id="report-date" aria-label="Report date" value="${esc(p.v)}" max="${S.today}">` : ddHTML(choices, p.v, 'data-rv')}
-        <a class="btn alt" href="/admin/reports/monthly-statement?month=${encodeURIComponent((annual ? S.today : p.v).slice(0, 7))}">Monthly statement</a>
+        <a class="btn alt" href="${MONTHLY_STATEMENT_URL}?month=${statementMonth}">Monthly statement</a>
+        <a class="btn alt" href="${FRIDAY_STATEMENT_URL}?month=${statementMonth}">Friday collection statement</a>
         <button class="btn" data-act="print" ${S.report?.key === reportBounds().join('') && !S.report.error ? '' : 'disabled'}>Print / Save PDF</button></div>`;
 }
 
@@ -44,44 +46,6 @@ function stmts(rows, [from, to]) {
       <p class="sub note">Management reports calculated from posted journal entries.</p>`;
 }
 
-function payrollView() {
-    const month = S.pm, pt = ptotals(month);
-    const choices = periods().map(m => [m, monthLabel(m)]);
-    const daily = S.staff.filter(e => e[3] === 'D');
-    const records = S.days.filter(row => row[0].startsWith(month));
-    const date = month === S.today.slice(0, 7) ? S.today : monthEnd(month);
-    const kpis = [['avatar-noah', 'Gross salaries', pt.gross], ['coins', 'Employer contributions', pt.employer], ['growth', 'Total payroll cost', pt.cost]];
-    return `<div class="toolbar"><h1>Salary &amp; Wages</h1><div style="margin-left:auto">${ddHTML(choices, month, 'data-pv')}</div>
-      <button class="btn" data-act="emp"><i class="m" data-m="plus"></i> Add employee</button></div>
-      <div class="kpis">${kpis.map(([icon, name, value]) => kpi(icon, name, money(value))).join('')}</div>
-      <section class="panel" style="margin-bottom:20px"><div class="tw"><table><tr><th>Employee</th><th>Days</th><th>EPF / SOCSO / EIS</th>
-        <th>Gross pay</th><th>Deductions</th><th>Net pay</th><th>Employer contributions</th><th>Total cost</th><th></th></tr>
-        ${pt.rows.map(c => {
-            const x = c.staff;
-            return `<tr><td><div class="who"><span class="av">${esc(ini(x[0]))}</span><span>${esc(x[0])}<br>
-              <small class="sub">${esc(x[1])} · ${x[3] === 'D' ? t('Daily wage') : t('Monthly salary')}</small></span></div></td>
-              <td>${x[3] === 'D' ? c.count : '—'}</td><td><input type="checkbox" data-st="${x[5]}" ${x[4] ? 'checked' : ''} ${x[7] ? 'disabled' : ''} aria-label="Apply EPF, SOCSO and EIS"></td>
-              <td>${money(c.g)}</td><td>${money(c.eeT)}</td><td><b>${money(c.net)}</b></td><td>${money(c.erT)}</td><td><b>${money(c.cost)}</b></td>
-              <td>${x[7] ? 'Archived' : `<button class="btn alt sm" data-rm="${x[5]}">Archive</button>`}</td></tr>`;
-        }).join('')}</table></div>${pt.rows.length ? '' : '<p class="sub">No employees for this month.</p>'}</section>
-      ${daily.length ? `<section class="panel" style="margin-bottom:20px"><div class="ph"><h2>Daily records</h2></div>
-        <div class="wf"><select id="wemp" aria-label="Employee">${daily.map(x => `<option value="${x[5]}" data-rate="${x[2]}">${esc(x[0])}</option>`).join('')}</select>
-        <input type="date" id="wdate" max="${S.today}" value="${date}" aria-label="Date">
-        <input type="number" class="amt" id="wamt" min="0" step="0.01" value="${daily[0][2]}" aria-label="Amount">
-        <button class="btn" data-act="wday">Add day</button></div>
-        ${records.length ? `<div class="tw"><table><tr><th>Date</th><th>Employee</th><th>Amount</th><th></th></tr>
-          ${records.map(row => `<tr><td>${displayDate(row[0])}</td><td>${esc(row[1])}</td>
-            <td><input class="amt" type="number" min="0" step="0.01" value="${row[2]}" data-da="${row[3]}" aria-label="Amount"></td>
-            <td><button class="xb" data-dx="${row[3]}" aria-label="Remove">×</button></td></tr>`).join('')}</table></div>`
-        : '<p class="sub">No work days recorded for this month.</p>'}</section>` : ''}
-      <div class="grid2"><section class="panel"><div class="ph"><h2>Contributions summary</h2></div>
-        <div class="tw"><table class="st"><tr><th></th><th>Employee share</th><th>Employer share</th></tr>
-        ${Object.entries({ epf: 'EPF', soc: 'SOCSO', eis: 'EIS' }).map(([id, title]) =>
-            `<tr><td>${title}</td><td>${money(pt.sum(row => row.ee[id]))}</td><td>${money(pt.sum(row => row.er[id]))}</td></tr>`).join('')}
-        <tr class="tt"><td>Total</td><td>${money(pt.employee)}</td><td>${money(pt.employer)}</td></tr></table></div></section>
-        <section class="panel"><p class="sub note">Payroll estimates use the assumptions from the draft. Review actual contribution amounts before processing payroll.</p></section></div>`;
-}
-
 function reportsView() {
     const bounds = reportBounds();
     const header = rctl();
@@ -103,18 +67,23 @@ function receiptList(receipts) {
       <td>${displayDate(r.day)}</td><td>${money(r.amount)}</td></tr>`).join('')}</table></div>`;
 }
 
-function treasuryList(vouchers) {
-    const title = vouchers ? 'Payment vouchers' : 'Receipts';
-    const action = vouchers ? 'New cash voucher' : 'New receipt';
-    const empty = vouchers ? 'No matching vouchers.' : 'No matching receipts.';
-    const list = vouchers ? S.vouchers : S.receipts;
-    const table = vouchers
-        ? `<div class="tw"><table><tr><th>Voucher</th><th>Recipient</th><th>Payment date</th><th>Amount</th></tr>
-          ${list.map(v => `<tr data-transaction-row="${esc((v.number + ' ' + v.party).toLowerCase())}">
-          <td><a href="${esc(v.url)}">${esc(v.number)}</a></td><td>${esc(v.party)}</td><td>${displayDate(v.day)}</td><td>${money(v.amount)}</td></tr>`).join('')}</table></div>`
+function treasuryList(expense) {
+    const title = expense ? 'Expenses' : 'Income';
+    const action = expense ? 'Record expense' : 'Record income';
+    const empty = expense ? 'No matching expenses.' : 'No matching receipts.';
+    const list = expense ? S.expenses : S.receipts;
+    const table = expense
+        ? `<div class="tw"><table><tr><th>Reference</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
+          ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.method].join(' ').toLowerCase())}">
+          <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}</td><td>${esc(row.party)}</td>
+          <td>${esc(row.purpose || '—')}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
         : receiptList(list);
-    return `<div class="toolbar"><h1>${title}</h1><button class="btn" data-act="${vouchers ? 'voucher' : 'receipt'}">${action}</button></div>
-      <section class="panel"><div class="toolbar transaction-toolbar"><label>${vouchers ? 'Find voucher' : 'Find receipt'}
+    return `<div class="toolbar"><h1>${title}</h1>
+      <div class="invoice-actions"><button class="btn" data-act="${expense ? 'expense' : 'receipt'}">${action}</button>
+        ${expense ? '<a class="btn alt" href="#purchases">Purchases</a>' : S.fridayCollectionAccount
+            ? '<button class="btn alt" data-act="friday-collection">Record Friday collection</button>' : ''}
+      </div></div>
+      <section class="panel"><div class="toolbar transaction-toolbar"><label>${expense ? 'Find expense' : 'Find receipt'}
         <input data-transaction-search type="search"></label></div>${table}
         <p class="sub" id="transaction-empty" ${list.length ? 'hidden' : ''}>${empty}</p></section>`;
 }
@@ -132,10 +101,10 @@ function commitmentsView() {
 
 function overviewQuickActions(placement) {
     return `<section class="panel ${placement}"><div class="ph"><h2>Quick actions</h2></div><div class="qa">
-      <button class="btn" data-act="receipt">New receipt</button>
-      <button class="btn alt" data-act="voucher">New cash voucher</button>
+      <button class="btn" data-act="receipt">Record income</button>
+      <button class="btn alt" data-act="expense">Record expense</button>
       <button class="btn alt" data-act="buy">Add purchase</button>
-      <a class="btn alt" href="#reports">View reports</a>
+      <a class="btn alt" href="${TRANSACTIONS_URL}">Transactions</a>
       </div></section>`;
 }
 
@@ -153,29 +122,27 @@ const launcherIcons = {
     purchases: 'M3 4h2l2 11h12l2-8H6m3 12h.01m8 0h.01',
     voucher: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h5',
     receipt: 'M7 3h10v18l-2-2-3 2-3-2-2 2zm3 5h4m-4 4h4m-4 4h4',
-    payroll: 'M4 6h15v13H4a1 1 0 0 1-1-1V6l13-3v3m3 5h-6v4h6',
+    statement: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h8',
+    transactions: 'M4 7h16m-4-4 4 4-4 4M20 17H4m4 4-4-4 4-4',
 };
 
 function workspaceLauncher() {
     const apps = [
-        ['New receipt', 'receipt', '', 'receipt'],
-        ['New cash voucher', 'voucher', '', 'voucher'],
-        ['Receipts', 'coins', '#receipts'],
-        ['Payment vouchers', 'package', '#vouchers'],
-        ['Purchases', 'purchases', '#purchases'],
+        ['Income', 'receipt', '#income'],
+        ['Expenses', 'voucher', '#expenses'],
+        ['Transactions', 'transactions', TRANSACTIONS_URL],
+        ['Monthly statement', 'statement', MONTHLY_STATEMENT_URL],
+        ['Friday collection statement', 'coins', FRIDAY_STATEMENT_URL],
         ['Reports', 'reports', '#reports'],
-        ['Salary & Wages', 'payroll', '#payroll'],
         ['Settings', 'settings', '#preferences'],
     ];
     return `<div class="launcher-heading"><h1>Main menu</h1></div>
-      <nav class="workspace-launcher" aria-label="Main menu">${apps.map(([label, icon, href, action]) => {
+      <nav class="workspace-launcher" aria-label="Main menu">${apps.map(([label, icon, href]) => {
           const image = launcherIcons[icon]
               ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${launcherIcons[icon]}"/></svg>`
               : `<img data-i="${icon}" alt="">`;
           const contents = `<span class="launcher-icon" data-icon="${icon}">${image}</span><span>${label}</span>`;
-          return action
-              ? `<button class="launcher-app" type="button" data-act="${action}" data-launcher>${contents}</button>`
-              : `<a class="launcher-app" href="${href}">${contents}</a>`;
+          return `<a class="launcher-app" href="${href}">${contents}</a>`;
       }).join('')}</nav>`;
 }
 
@@ -185,13 +152,13 @@ const mobileViews = {
 };
 
 const V = {
-    receipts: () => treasuryList(false),
-    vouchers: () => treasuryList(true),
+    income: () => treasuryList(false),
+    expenses: () => treasuryList(true),
     overview: () => `<div class="hero masjid-hero"><img data-i="mosque" alt="" width="68"><div><h1>${esc(S.co.name)}</h1><p class="sub">Treasurer overview</p></div></div>
-<div class="kpis">${kpi('coins', 'Receipts', S.receipts.length)}${kpi('package', 'Payment vouchers', S.vouchers.length)}${kpi('growth', 'Revenue', money(seriesFor(S.range).reduce((sum, row) => sum + row.revenue, 0)))}</div>
+<div class="kpis">${kpi('coins', 'Receipts', S.receipts.length)}${kpi('package', 'Expenses', S.expenses.length)}${kpi('growth', 'Revenue', money(seriesFor(S.range).reduce((sum, row) => sum + row.revenue, 0)))}</div>
 ${overviewQuickActions('overview-quick-actions-mobile')}
 ${overviewChart()}
-<div class="grid2"><section class="panel"><div class="ph"><h2>Recent receipts</h2><a href="#receipts">View receipts</a></div>
+<div class="grid2"><section class="panel"><div class="ph"><h2>Recent receipts</h2><a href="#income">View receipts</a></div>
 ${S.receipts.length ? receiptList(S.receipts.slice(0, 4)) : '<p class="sub">No receipts yet.</p>'}</section>
 ${overviewQuickActions('overview-quick-actions-desktop')}</div>`,
     purchases: () => {
@@ -208,7 +175,6 @@ ${commitmentsView()}
 <section class="panel" style="margin-top:20px"><details><summary>Suppliers (${S.suppliers.length})</summary>
   ${supplierTable()}</details></section>`;
     },
-    payroll: payrollView,
     reports: reportsView,
     preferences: () => `<div class="ph"><h1>Settings</h1><button id="save-workspace" class="btn" data-act="settings">Save settings</button></div>
       <div class="grid2"><section class="panel"><h2>Theme</h2>
@@ -283,7 +249,8 @@ function chart() {
 function render() {
     if (!workspaceReady) return;
     const hash = location.hash.slice(1);
-    const page = ['transactions', 'transactions-receipts'].includes(hash) ? 'receipts' : hash;
+    if (hash === 'transactions') { location.replace(TRANSACTIONS_URL); return; }
+    const page = ({ receipts: 'income', 'transactions-receipts': 'income', vouchers: 'expenses' })[hash] ?? hash;
     const mobile = document.documentElement.dataset.workspaceView === 'mobile';
     const v = Object.hasOwn(V, page) || (mobile && Object.hasOwn(mobileViews, page))
         ? page : mobile ? 'launcher' : 'overview';

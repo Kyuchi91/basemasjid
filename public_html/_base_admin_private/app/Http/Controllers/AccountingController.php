@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Books;
 use App\Domain\Money;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -243,21 +244,55 @@ final class AccountingController
 
     public function monthlyStatement(Request $request): View
     {
-        $filters = Validator::make([
-            'month' => $request->query('month', today()->format('Y-m')),
-            'account' => $request->query('account', Books::BANK),
-        ], [
-            'month' => ['required', 'date_format:Y-m'],
+        $filter = Validator::make(['account' => $request->query('account', Books::BANK)], [
             'account' => ['required', Rule::in(array_keys(self::CASH_ACCOUNTS))],
         ])->validate();
-        $month = $filters['month'];
-        $account = $filters['account'];
-        $period = CarbonImmutable::createFromFormat('!Y-m', $month, config('app.timezone'));
+        $period = $this->statementMonth($request);
+        $month = $period->format('Y-m');
+        $account = $filter['account'];
         $from = $period->toDateString();
         $to = $period->endOfMonth()->toDateString();
         $statement = $this->books->monthlyStatement($account, $from, $to);
 
         return $this->page('monthly-statement', compact('month', 'account', 'from', 'to') + $statement);
+    }
+
+    public function transactions(Request $request): View
+    {
+        $period = $this->statementMonth($request);
+        $month = $period->format('Y-m');
+        $entries = $this->books->cashTransactions($period->toDateString(), $period->endOfMonth()->toDateString())
+            ->simplePaginate(30)->withQueryString();
+
+        return $this->page('transactions', compact('month', 'entries'));
+    }
+
+    public function fridayStatement(Request $request): View
+    {
+        $period = $this->statementMonth($request);
+        $month = $period->format('Y-m');
+        $lastDay = $period->endOfMonth()->startOfDay();
+        $daily = $this->books->fridayCollections($period->toDateString(), $lastDay->toDateString());
+        $weeks = [];
+        for ($start = $period; $start->lte($lastDay); $start = $end->addDay()) {
+            $end = $start->endOfWeek(CarbonInterface::SUNDAY)->startOfDay()->min($lastDay);
+            $from = $start->toDateString();
+            $to = $end->toDateString();
+            $amount = (int) $daily->whereBetween('posted_on', [$from, $to])->sum('amount');
+            $weeks[] = compact('from', 'to', 'amount');
+        }
+        $total = (int) $daily->sum('amount');
+
+        return $this->page('friday-statement', compact('month', 'weeks', 'total'));
+    }
+
+    private function statementMonth(Request $request): CarbonImmutable
+    {
+        $filter = Validator::make(['month' => $request->query('month', today()->format('Y-m'))], [
+            'month' => ['required', 'date_format:Y-m'],
+        ])->validate();
+
+        return CarbonImmutable::createFromFormat('!Y-m', $filter['month'], config('app.timezone'));
     }
 
     public function export(): StreamedResponse

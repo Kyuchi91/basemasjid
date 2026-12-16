@@ -85,3 +85,23 @@
     .receipt-image-stage { display: none !important; }
     #pdoc .book-invoice { box-shadow: none; }
 }
+
+.pdf-stage .statement-document {
+    --text: #111;
+    --muted: #424a46;
+    --grid: #d5ded8;
+    --head: #edf2ef;
+    --panel: #fff;
+    --line: #50685b;
+}
+.pdf-stage .statement-document .book-table { overflow: visible; }
+
+@media print {
+    .statement-document {
+        --text: #111;
+        --muted: #424a46;
+        --head: #edf2ef;
+        --grid: #d5ded8;
+        color: var(--text);
+    }
+}

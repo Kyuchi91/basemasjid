@@ -44,8 +44,17 @@ final class Books
 
     public function vouchers(): \Illuminate\Database\Query\Builder
     {
-        return DB::table('documents')->whereNotNull('paid_on')->where('paid_account', self::CASH)
-            ->whereIn('kind', ['voucher', 'supplier']);
+        return $this->paidExpenses()->where('paid_account', self::CASH);
+    }
+
+    public function paidExpenses(): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('documents')->whereNotNull('paid_on')->whereIn('kind', ['voucher', 'supplier', 'expense']);
+    }
+
+    public function fridayCollectionAccount(): ?string
+    {
+        return DB::table('settings')->where('key', 'friday_collection_account')->value('value');
     }
 
     public static function paymentRules(): array
@@ -279,10 +288,10 @@ final class Books
     public function treasuryDocument(string $kind, array $data): array
     {
         return DB::transaction(function () use ($kind, $data) {
-            $voucher = $kind === 'voucher';
+            $income = $kind === 'receipt';
             $day = $data['day'];
             $amount = Money::sen($data['amount']);
-            $payment = $this->paymentDetails([...$data, 'method' => $voucher ? 'cash' : $data['method']]);
+            $payment = $this->paymentDetails($data);
             $created = DB::table('documents')->insertOrIgnore([
                 'request_id' => $data['request_id'], 'kind' => $kind, 'party' => $data['party'],
                 'issued_on' => $day, 'paid_on' => $day, 'amount' => $amount, ...$payment,
@@ -296,17 +305,22 @@ final class Books
                 $this->saveDocumentLines($id, [[
                     'description' => $data['purpose'], 'quantity' => 1, 'unit_price' => $amount,
                 ]]);
-                $lines = $voucher
-                    ? $this->pair($data['category'], self::CASH, $amount)
-                    : $this->pair($payment['paid_account'], $data['category'], $amount);
-                if (! $voucher) {
+                $lines = $income
+                    ? $this->pair($payment['paid_account'], $data['category'], $amount)
+                    : $this->pair($data['category'], $payment['paid_account'], $amount);
+                if ($income) {
                     $this->createReceipt($id, $day, $amount, $payment);
                 }
-                $number = $voucher ? self::voucherNumber($id) : self::receiptNumber($this->receiptId($id));
-                $this->journal->post($day, $number.' · '.$data['purpose'], $lines, $kind, $id);
+                $reference = match ($kind) {
+                    'receipt' => self::receiptNumber($this->receiptId($id)),
+                    'voucher' => self::voucherNumber($id),
+                    default => $payment['payment_reference'],
+                };
+                $memo = $reference ? $reference.' · '.$data['purpose'] : $data['purpose'];
+                $this->journal->post($day, Str::substr($memo, 0, 255), $lines, $kind, $id);
             }
 
-            return ['id' => $voucher ? $id : $this->receiptId($id)];
+            return ['id' => $income ? $this->receiptId($id) : $id];
         });
     }
 
@@ -380,6 +394,34 @@ final class Books
 
             return compact('opening', 'entries', 'closing');
         });
+    }
+
+    public function cashTransactions(string $from, string $to): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('journal_lines as line')
+            ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
+            ->whereIn('line.account_code', [self::CASH, self::BANK])
+            ->whereBetween('entry.posted_on', [$from, $to])
+            ->groupBy('entry.id', 'entry.posted_on', 'entry.memo', 'line.account_code')
+            ->orderByDesc('entry.posted_on')->orderByDesc('entry.id')->orderBy('line.account_code')
+            ->select('entry.posted_on', 'entry.memo', 'line.account_code')
+            ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid');
+    }
+
+    public function fridayCollections(string $from, string $to): Collection
+    {
+        $account = $this->fridayCollectionAccount();
+        if ($account === null) {
+            return collect();
+        }
+
+        return DB::table('journal_lines as line')
+            ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
+            ->where('line.account_code', $account)
+            ->whereBetween('entry.posted_on', [$from, $to])
+            ->groupBy('entry.posted_on')
+            ->select('entry.posted_on')->selectRaw('SUM(line.credit - line.debit) as amount')
+            ->get();
     }
 
     public function journalRows()

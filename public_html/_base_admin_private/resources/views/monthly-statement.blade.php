@@ -1,20 +1,21 @@
 @extends('layout')
 @section('title', 'Penyata Bulanan')
+@push('document-output')
+    <link rel="stylesheet" href="/workspace/document-output.css?v={{ config('app.asset_revision') }}">
+    <script src="/workspace/document-output.js?v={{ config('app.asset_revision') }}" defer></script>
+@endpush
 @section('content')
     @php
         $money = fn ($sen) => \App\Domain\Money::decimal((int) $sen, true);
         $date = fn ($day) => \Carbon\CarbonImmutable::parse($day)->format('d/m/Y');
         $accounts = [\App\Domain\Books::BANK => 'Bank', \App\Domain\Books::CASH => 'Tunai'];
+        $filename = 'Penyata-Bulanan-'.$month.'-'.$accounts[$account];
     @endphp
-    <div class="book-heading" lang="ms">
-        <div>
-            <p class="sub">{{ $branding['company'] }}</p>
-            <h1>Penyata Bulanan</h1>
-            <p class="sub">Akaun {{ $accounts[$account] }} · {{ $date($from) }} – {{ $date($to) }}</p>
-        </div>
-        <div class="book-actions no-print">
-            <a class="btn alt" href="{{ route('home') }}#reports">Kembali ke Laporan</a>
-            <button class="btn" type="button" data-print>Cetak / Simpan PDF</button>
+    <div class="book-heading no-print" lang="ms">
+        <a class="btn alt" href="{{ route('transactions', ['month' => $month]) }}">Kembali ke Transaksi</a>
+        <div class="book-actions">
+            <button class="btn" type="button" data-document-download="{{ $filename }}">Muat Turun PDF (A4)</button>
+            <button class="btn alt" type="button" data-print>Cetak</button>
         </div>
     </div>
     <section class="panel no-print" lang="ms">
@@ -30,7 +31,12 @@
             <button class="btn" type="submit">Papar Penyata</button>
         </form>
     </section>
-    <section class="panel book-statement" aria-label="Butiran penyata" lang="ms">
+    <article class="panel book-invoice book-statement statement-document" aria-label="Butiran penyata" lang="ms">
+        <header class="book-heading statement-header"><div>
+            <p class="sub">{{ $branding['company'] }}</p>
+            <h1>Penyata Bulanan</h1>
+            <p class="sub">Akaun {{ $accounts[$account] }} · {{ $date($from) }} – {{ $date($to) }}</p>
+        </div></header>
         <div class="book-table" tabindex="0" role="region" aria-label="Jadual transaksi">
             <table>
                 <thead>
@@ -53,5 +59,5 @@
             </table>
         </div>
         <p class="sub">Penyata ini dijana daripada catatan dalam Base Masjid.</p>
-    </section>
+    </article>
 @endsection

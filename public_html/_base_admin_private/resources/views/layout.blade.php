@@ -22,6 +22,7 @@
             <nav aria-label="Main navigation">
                 @foreach ([
                     ['home', 'home', 'Overview'],
+                    ['transactions', 'coins', 'Transaksi'],
                     ['suppliers', 'customers', 'Suppliers'], ['journal', 'coins', 'Journal'],
                     ['accounts', 'product-tag', 'Accounts'], ['reports', 'reports', 'Reports'],
                     ['settings', 'settings', 'Settings'],

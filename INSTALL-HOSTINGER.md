@@ -2,7 +2,7 @@
 
 This is the v1.0.0 release for a dedicated Hostinger PHP site or subdomain. Each masjid or surau gets its own installation and SQLite database. For a source checkout, install the production dependencies with `composer install --no-dev --optimize-autoloader` inside `public_html/_base_admin_private` before uploading. Use PHP 8.3 or newer with PDO SQLite for both the website and SSH. No frontend build is required.
 
-The mobile workspace uses an icon-based launcher. The launcher opens receipt and cash voucher forms directly. Users can switch to the full dashboard.
+The mobile workspace uses an icon-based launcher. The launcher opens Pendapatan, Perbelanjaan, Transaksi, and the two statements. Users can switch to the full dashboard.
 
 ## Upgrade an existing installation
 
@@ -22,7 +22,7 @@ The mobile workspace uses an icon-based launcher. The launcher opens receipt and
    /opt/alt/php83/usr/bin/php artisan migrate:status
    ```
 
-5. Check that the migrations show **Ran**, including `2026_01_11_000000_add_masjid_accounts`. Open `/admin` with your existing login. The **Resit** and **Baucar Bayaran** menus show each document register.
+5. Check that the migrations show **Ran**, including `2026_01_12_000000_add_friday_collection_account`. Open `/admin` with your existing login. Open **Pendapatan** for receipts, **Perbelanjaan** for payments and vouchers, or **Transaksi** for the bank and cash register.
 
 ## Install on a new site
 
@@ -50,7 +50,7 @@ On a receipt, choose **Download PNG** to share it or **Print receipt** for a rol
 
 ## Cash payment vouchers
 
-Use **Baucar Bayaran → Baucar tunai baharu** for a direct cash payout. A purchase marked paid in cash already has a voucher in its purchase row and in the voucher register. Use **Muat turun PDF (A4)** or **Cetak (A4)** to give the recipient a copy.
+Use **Perbelanjaan → Rekod perbelanjaan** and select **Tunai** for a direct cash payout. A purchase marked paid in cash already has a voucher in its purchase row and in the voucher register. Use **Muat turun PDF (A4)** or **Cetak (A4)** to give the recipient a copy.
 
 ## Add Base Masjid to an Android home screen
 

@@ -90,7 +90,7 @@
 </div>
 <dialog id="dlg"></dialog><dialog id="ddlg" class="wide"></dialog>
 <div id="toast" role="status"></div>
-@foreach (['config', 'utils', 'state', 'i18n', 'images', 'calc', 'document-output', 'docs', 'forms', 'views', 'workspace', 'app'] as $script)
+@foreach (['config', 'utils', 'state', 'i18n', 'images', 'document-output', 'docs', 'forms', 'views', 'workspace', 'app'] as $script)
 <script src="/workspace/{{ $script }}.js?v={{ config('app.asset_revision') }}"></script>
 @endforeach
 </body>

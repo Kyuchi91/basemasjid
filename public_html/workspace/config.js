@@ -2,7 +2,12 @@
 
 const THEMES = { sakura: ['Emerald', '#b69353'], forest: ['Olive', '#c7ce93'], sunset: ['Sandstone', '#9a6036'], violet: ['Midnight', '#e2bd76'] };
 
-const NAV = [['overview', 'home', 'Overview'], ['receipts', 'coins', 'Receipts'], ['vouchers', 'package', 'Payment vouchers'], ['purchases', 'product-tag', 'Purchases'], ['payroll', 'avatar-noah', 'Salary & Wages'], ['reports', 'reports', 'Reports'], ['preferences', 'settings', 'Settings']];
+const TRANSACTIONS_URL = '/admin/transactions';
+const MONTHLY_STATEMENT_URL = '/admin/reports/monthly-statement';
+const FRIDAY_STATEMENT_URL = '/admin/reports/friday-collections';
+
+const NAV = [['overview', 'home', 'Overview'], ['income', 'coins', 'Income'], ['expenses', 'package', 'Expenses'],
+    ['transactions', 'dollar', 'Transactions', TRANSACTIONS_URL], ['reports', 'reports', 'Reports'], ['preferences', 'settings', 'Settings']];
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

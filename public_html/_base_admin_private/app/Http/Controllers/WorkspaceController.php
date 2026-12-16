@@ -137,13 +137,23 @@ final class WorkspaceController
             ->map(fn ($row) => ['id' => (int) $row->id, 'supplier' => $row->supplier, 'amount' => $row->amount / 100,
                 'frequency' => $row->frequency, 'next_due' => $row->next_due]);
         $settings = $this->settings();
-        $vouchers = $this->books->vouchers()->orderByDesc('paid_on')->orderByDesc('id')->get()
-            ->map(fn ($doc) => ['number' => Books::voucherNumber($doc->id), 'party' => $doc->party,
-                'day' => $doc->paid_on, 'amount' => $doc->amount / 100, 'url' => route('vouchers.show', $doc->id)]);
+        $purchaseDetails = $purchases->keyBy('id');
+        $expenses = $this->books->paidExpenses()->orderByDesc('paid_on')->orderByDesc('id')->get()->map(function ($doc) use ($lines, $purchaseDetails) {
+            $cash = $doc->paid_account === Books::CASH;
+            $purpose = $doc->kind === 'supplier'
+                ? implode(', ', $purchaseDetails->get($doc->id)['items'] ?? [])
+                : $lines->get($doc->id)?->first()?->description;
+            return ['number' => $cash ? Books::voucherNumber($doc->id) : ($doc->payment_reference ?: $doc->reference),
+                'party' => $doc->party, 'purpose' => $purpose, 'day' => $doc->paid_on, 'amount' => $doc->amount / 100,
+                'method' => Books::PAYMENT_METHODS[$doc->payment_method] ?? ($cash ? 'Cash' : 'Bank'),
+                'url' => $cash ? route('vouchers.show', $doc->id) : null];
+        });
+        $vouchers = $expenses->whereNotNull('url')->values();
         $treasuryAccounts = DB::table('accounts')->whereIn('type', ['income', 'expense'])->orderBy('code')->get(['code', 'name', 'type']);
+        $fridayCollectionAccount = $this->books->fridayCollectionAccount();
         $first = min(array_filter([today()->toDateString(), DB::table('journals')->min('posted_on'), DB::table('workspace_staff')->min('started_on')]));
         return response()->json(compact('customers', 'orders', 'receipts', 'products', 'purchases', 'commitments', 'categories', 'suppliers', 'staff', 'days', 'chart', 'settings', 'first')
-            + ['today' => today()->toDateString(), 'vouchers' => $vouchers, 'treasuryAccounts' => $treasuryAccounts]);
+            + compact('expenses', 'vouchers', 'treasuryAccounts', 'fridayCollectionAccount') + ['today' => today()->toDateString()]);
     }
 
     public function report(Request $request): JsonResponse
@@ -175,7 +185,7 @@ final class WorkspaceController
                 'day' => $this->workDay($request),
                 'day-update' => $this->dayUpdate($request),
                 'settings' => $this->saveSettings($request),
-                'receipt', 'voucher' => $this->treasuryDocument($request, $operation),
+                'receipt', 'voucher', 'expense' => $this->treasuryDocument($request, $operation),
                 default => abort(404),
             };
         } catch (UniqueConstraintViolationException $e) {
@@ -185,23 +195,32 @@ final class WorkspaceController
         return response()->json($result);
     }
 
-    private function treasuryDocument(Request $request, string $kind): array
+    private function treasuryDocument(Request $request, string $operation): array
     {
-        $voucher = $kind === 'voucher';
+        $income = $operation === 'receipt';
         $data = $request->validate([
             'request_id' => ['required', 'uuid'],
             'party' => ['required', 'string', 'max:160'],
             'purpose' => ['required', 'string', 'max:160'],
             'day' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'amount' => $this->moneyRules(),
-            'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $voucher ? 'expense' : 'income')],
-            'method' => $voucher ? ['exclude'] : ['required', Rule::in(array_keys(Books::PAYMENT_METHODS))],
+            'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $income ? 'income' : 'expense')],
+            'method' => match ($operation) {
+                'voucher' => ['exclude'],
+                'expense' => ['required', Rule::in(['cash', 'bank'])],
+                default => ['required', Rule::in(array_keys(Books::PAYMENT_METHODS))],
+            },
             'payment_reference' => ['nullable', 'string', 'max:120'],
         ]);
+        $data['method'] ??= 'cash';
+        $kind = $income ? 'receipt' : ($data['method'] === 'cash' ? 'voucher' : 'expense');
         $document = $this->books->treasuryDocument($kind, $data);
 
-        return $document + ['url' => route($voucher ? 'vouchers.show' : 'receipts.show', $document['id']),
-            'number' => $voucher ? Books::voucherNumber($document['id']) : Books::receiptNumber($document['id'])];
+        return $document + match ($kind) {
+            'receipt' => ['url' => route('receipts.show', $document['id']), 'number' => Books::receiptNumber($document['id'])],
+            'voucher' => ['url' => route('vouchers.show', $document['id']), 'number' => Books::voucherNumber($document['id'])],
+            default => ['url' => null, 'number' => null],
+        };
     }
 
     private function customer(Request $request): array

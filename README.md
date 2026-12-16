@@ -1,10 +1,10 @@
 # Base Masjid v1.0.0
 
-A PHP and JavaScript accounting app for one masjid or surau per installation. It includes receipts, cash payment vouchers, purchases, daily wages, reports, and SQLite backup downloads.
+A PHP and JavaScript accounting app for one masjid or surau per installation. It includes income receipts, expenses, cash payment vouchers, purchases, reports, and SQLite backup downloads.
 
-Open **Laporan → Penyata Bulanan** to view or print a monthly bank or cash statement with opening, running, and closing balances.
+Open **Transaksi → Penyata Bulanan** to view, download or print a monthly bank or cash statement. Record Friday collections under **Pendapatan → Kutipan Jumaat**, then open **Penyata Kutipan Jumaat** for weekly totals and the monthly total.
 
-The mobile workspace uses an icon-based launcher. The mobile launcher provides shortcuts for new receipts and cash vouchers, plus the receipt and voucher registers.
+The mobile workspace uses an icon-based launcher. The mobile launcher has shortcuts for Pendapatan, Perbelanjaan, Transaksi, and the two statements.
 
 - [Hostinger installation and upgrades](INSTALL-HOSTINGER.md)
 - [Development and future modules](MAINTAINING.md)

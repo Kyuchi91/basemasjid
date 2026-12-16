@@ -59,19 +59,17 @@ async function loadWorkspace(initial = false) {
     S.prod = data.products.map(p => [p.name, p.price, p.stock, '🌱', p.image, p.description, p.id, p.track_stock, p.pos_variable_price]);
     S.categories = data.categories;
     S.receipts = data.receipts;
-    S.vouchers = data.vouchers ?? [];
+    S.expenses = data.expenses ?? [];
+    S.fridayCollectionAccount = data.fridayCollectionAccount ?? null;
     S.treasuryAccounts = data.treasuryAccounts ?? [];
     S.commitments = data.commitments;
     S.suppliers = data.suppliers;
     S.buy = data.purchases.map(p => ['PO-' + p.id, p.supplier, p.items, p.category, displayDate(p.day), p.amount, p.paid ? 'Paid' : 'Pending', p]);
-    S.staff = data.staff.map(e => [e.name, e.role, e.rate, e.kind, e.contributions, e.id, e.start, e.end]);
-    S.days = data.days.map(day => [day.day, data.staff.find(e => e.id === day.staff)?.name || '', day.amount, day.id, day.staff]);
     S.chartData = data.chart;
 
     if (initial) {
         const settings = data.settings;
-        S.pm = S.today.slice(0, 7);
-        S.rp.v = S.pm;
+        S.rp.v = S.today.slice(0, 7);
         S.co = { ...S.co, ...settings.co };
         for (const kind of ['q', 'i']) Object.assign(S.tpl[kind], settings.tpl?.[kind]);
         Object.assign(S.notify, settings.notify);

@@ -199,4 +199,49 @@ final class AccountingTest extends TestCase
         $this->assertSame(25010, (int) $balances[Books::BANK]->balance);
         $this->assertSame(-10530, (int) $balances[Books::CASH]->balance);
     }
+
+    public function test_friday_collections_use_the_income_account_and_group_by_calendar_weeks(): void
+    {
+        $this->actingAs($this->admin());
+        $account = app(Books::class)->fridayCollectionAccount();
+        $this->assertNotNull($account);
+        $this->assertDatabaseHas('accounts', ['code' => $account, 'name' => 'Kutipan Jumaat', 'type' => 'income']);
+        $record = function (string $day, string $amount, string $category, string $method = 'cash') {
+            $this->postJson('/admin/workspace/receipt', [
+                'request_id' => (string) Str::uuid(), 'party' => 'Tabung', 'purpose' => 'Kutipan masjid',
+                'day' => $day, 'amount' => $amount, 'category' => $category, 'method' => $method,
+            ])->assertOk();
+        };
+        $record('2024-07-31', '12.00', $account);
+        $record('2024-08-02', '30.00', $account);
+        $record('2024-08-04', '10.50', $account, 'bank');
+        $record('2024-08-05', '25.00', $account);
+        $record('2024-08-09', '50.00', '4100');
+        $record('2024-08-30', '75.50', $account);
+        $record('2024-09-01', '90.00', $account);
+
+        $this->get('/admin/reports/friday-collections?month=2024-08')->assertOk()
+            ->assertViewHas('weeks', fn ($weeks) => array_column($weeks, 'amount') === [4050, 2500, 0, 0, 7550])
+            ->assertViewHas('total', 14100)
+            ->assertSee('Penyata-Kutipan-Jumaat-2024-08');
+    }
+
+    public function test_cash_and_bank_expenses_appear_in_transactions_and_the_monthly_pdf_view(): void
+    {
+        $this->actingAs($this->admin());
+        $form = ['party' => 'Pembekal', 'day' => '2024-08-31', 'amount' => '40.00', 'category' => '5900'];
+        $bank = [...$form, 'request_id' => (string) Str::uuid(), 'purpose' => 'Bayaran air', 'method' => 'bank'];
+        $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertJsonPath('url', null);
+        $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertJsonPath('url', null);
+        $cash = [...$form, 'request_id' => (string) Str::uuid(), 'purpose' => 'Bayaran alat tulis', 'method' => 'cash'];
+        $voucher = $this->postJson('/admin/workspace/expense', $cash)->assertOk()->json('url');
+        $this->get($voucher)->assertOk()->assertSee('Bayaran alat tulis');
+        $this->assertDatabaseCount('journals', 2);
+
+        $this->get('/admin/transactions?month=2024-08')->assertOk()
+            ->assertSee('Bayaran air')->assertSee('Bayaran alat tulis')->assertSee('Penyata Bulanan (PDF)');
+        $this->get('/admin/reports/monthly-statement?month=2024-08&account='.Books::BANK)->assertOk()
+            ->assertViewHas('closing', -4000)
+            ->assertSee('data-document-download="Penyata-Bulanan-2024-08-Bank"', false);
+    }
 }

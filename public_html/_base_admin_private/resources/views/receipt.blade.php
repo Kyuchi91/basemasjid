@@ -12,7 +12,7 @@
         $logo = ($workspace['logo'] ?? null) ?: asset('art/mosque.png');
     @endphp
     <div class="book-heading no-print">
-        <a href="{{ route('home') }}#receipts">← Resit</a>
+        <a href="{{ route('home') }}#income">← Pendapatan</a>
         <div class="receipt-actions">
             <button class="btn" type="button" data-receipt-download="{{ $number }}">Muat turun PNG</button>
             <button class="btn alt" type="button" data-receipt-print="{{ $number }}" data-print-logo="{{ $workspace['receipt_print_logo'] ?? '' }}" data-paper-width="{{ ($workspace['receipt_paper_width'] ?? '80') === '58' ? '58' : '80' }}">Cetak resit</button>

@@ -47,6 +47,8 @@ Route::prefix('admin')->group(function () {
         Route::post('/accounts', [AccountingController::class, 'addAccount'])->name('accounts.add');
         Route::get('/reports', [AccountingController::class, 'reports'])->name('reports');
         Route::get('/reports/monthly-statement', [AccountingController::class, 'monthlyStatement'])->name('reports.monthly-statement');
+        Route::get('/reports/friday-collections', [AccountingController::class, 'fridayStatement'])->name('reports.friday-statement');
+        Route::get('/transactions', [AccountingController::class, 'transactions'])->name('transactions');
         Route::get('/settings', [AccountingController::class, 'settings'])->name('settings');
         Route::post('/settings', [AccountingController::class, 'saveSettings'])->name('settings.save');
     });

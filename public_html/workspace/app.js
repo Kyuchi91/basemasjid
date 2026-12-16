@@ -11,32 +11,34 @@ const formattedPayment = (id, earliest, number) => modal('Record payment',
         if (number) opendoc(number);
     });
 
-function treasuryForm(voucher, fromLauncher) {
-    const kind = voucher ? 'voucher' : 'receipt';
+function treasuryForm(expense, fridayCollection = false) {
+    const operation = expense ? 'expense' : 'receipt';
     const requestId = crypto.randomUUID();
-    const categories = S.treasuryAccounts.filter(account => account.type === (voucher ? 'expense' : 'income'));
-    const defaultCode = voucher ? '5900' : '4100';
-    const paymentOptions = voucher ? '' : `<label>Payment method<select id="treasury-method">
-      <option value="cash">Cash</option><option value="bank">Bank</option><option value="qr">QR Code</option>
-      </select></label>`;
-    modal(voucher ? 'New cash voucher' : 'New receipt', `
-      <label>${voucher ? 'Recipient' : 'Received from'}<input id="treasury-party" maxlength="160" required></label>
-      <label>Description<input id="treasury-purpose" maxlength="160" required></label>
-      <label>Category<select id="treasury-category" required>${categories.map(account => `<option value="${esc(account.code)}" ${account.code === defaultCode ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}</select></label>
+    const categories = S.treasuryAccounts.filter(account => account.type === (expense ? 'expense' : 'income'));
+    const category = fridayCollection ? S.fridayCollectionAccount : expense ? '5900' : '4100';
+    const party = fridayCollection ? 'Tabung Jumaat' : '';
+    const purpose = fridayCollection ? 'Kutipan Jumaat' : '';
+    modal(expense ? 'Record expense' : fridayCollection ? 'Record Friday collection' : 'Record income', `
+      <label>${expense ? 'Recipient' : 'Received from'}<input id="treasury-party" value="${party}" maxlength="160" required></label>
+      <label>Description<input id="treasury-purpose" value="${purpose}" maxlength="160" required></label>
+      <label>Category<select id="treasury-category" required>${categories.map(account => `<option value="${esc(account.code)}" ${account.code === category ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}</select></label>
       <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${S.today}" required></label>
       <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required></label>
-      ${paymentOptions}
+      <label>Payment method<select id="treasury-method">
+        <option value="cash">Cash</option><option value="bank">Bank</option>${expense ? '' : '<option value="qr">QR Code</option>'}
+      </select></label>
       <label>Reference number (optional)<input id="treasury-reference" maxlength="120"></label>`,
-    voucher ? 'Save voucher' : 'Save receipt', async () => {
+    expense ? 'Save expense' : 'Save receipt', async () => {
         if (!validDialog()) return false;
-        const result = await saveRecord(kind, {
+        const result = await saveRecord(operation, {
             request_id: requestId, party: at('treasury-party'), purpose: at('treasury-purpose'),
             day: at('treasury-day'), amount: at('treasury-amount'), category: at('treasury-category'),
-            payment_reference: at('treasury-reference'), ...(voucher ? {} : { method: at('treasury-method') }),
-        }, voucher ? 'Voucher saved.' : 'Receipt saved.');
+            payment_reference: at('treasury-reference'), method: at('treasury-method'),
+        }, expense ? 'Expense saved.' : 'Receipt saved.');
         $('#dlg').close();
-        if (voucher || !openReceipt(result.number)) location.assign(result.url);
-    }, { list: fromLauncher ? (voucher ? ['#vouchers', 'View vouchers'] : ['#receipts', 'View receipts']) : null });
+        if (result.url && (expense || !openReceipt(result.number))) location.assign(result.url);
+        else if (expense) location.hash = 'expenses';
+    });
 }
 
 function purchaseForm(fromLauncher = false) {
@@ -76,19 +78,6 @@ function supplierForm() {
         'Save supplier', () => saveRecord('supplier', {
             name: at('supplier-name'), phone: at('supplier-phone'), email: at('supplier-email')
         }, 'Supplier saved.'));
-}
-
-function employeeForm() {
-    modal('New employee', `<label>Name<input id="en" maxlength="160"></label>
-        <label>Position<input id="ep" maxlength="160"></label>
-        <label>Start date<input id="employee-start" type="date" max="${S.today}" value="${S.today}"></label>
-        <label>Pay type<select id="et"><option value="M">Monthly salary</option><option value="D">Daily wage</option></select></label>
-        <label>Salary or daily rate (MYR)<input id="es" type="number" min="0.01" step="0.01"></label>
-        <label class="chk"><input type="checkbox" id="est" checked> Include EPF, SOCSO and EIS estimates</label>`,
-        'Add employee', () => saveRecord('employee', {
-            name: at('en'), position: at('ep'), pay_type: at('et'), rate: at('es'),
-            started_on: at('employee-start'), contributions: $('#est').checked
-        }, 'Employee added.'));
 }
 
 function customerForm() {
@@ -263,7 +252,6 @@ document.addEventListener('click', e => {
     if (d.tacc) { S.tpl[S.pk].accent = d.tacc; render(); return; }
     if (d.pk) { S.pk = d.pk; render(); return; }
     if (d.doc) return opendoc(d.doc);
-    if (d.pv) { S.pm = d.pv; render(); return; }
     if (d.rv) { S.rp.v = d.rv; render(); return; }
     if (d.rk && d.rk !== S.rp.k) {
         const today = S.today;
@@ -302,28 +290,15 @@ document.addEventListener('click', e => {
     if (d.commitmentStop) return modal('Stop recurring commitment', '<p>Stop future occurrences of this commitment?</p>',
         'Stop commitment', () => saveRecord('commitment-stop', { id: Number(d.commitmentStop) }, 'Commitment stopped.'));
     if (d.product) return productForm(Number(d.product));
-    if (d.rm) {
-        return modal('Archive employee', '<p>Keep past payroll records and stop future calculations for this employee.</p>',
-            'Archive', () => saveRecord('staff-update', { id: Number(d.rm), archive: true }, 'Employee archived.'));
-    }
-    if (d.dx) return postRecord('day-update', { id: Number(d.dx), remove: true }, 'Work day removed.');
     switch (d.act) {
-        case 'wday': {
-            const day = at('wdate');
-            button.disabled = true;
-            return saveRecord('day', { staff_id: Number(at('wemp')), day, amount: at('wamt') }, 'Work day added.')
-                .then(() => { S.pm = day.slice(0, 7); render(); })
-                .catch(error => toast(error.message))
-                .finally(() => { button.disabled = false; });
-        }
         case 'print': return window.print();
         case 'buy': return purchaseForm(d.launcher !== undefined);
         case 'purchase-category': return purchaseCategoryForm();
         case 'supplier': return supplierForm();
-        case 'emp': return employeeForm();
         case 'cust': return customerForm();
-        case 'receipt': return treasuryForm(false, d.launcher !== undefined);
-        case 'voucher': return treasuryForm(true, d.launcher !== undefined);
+        case 'receipt': return treasuryForm(false);
+        case 'expense': return treasuryForm(true);
+        case 'friday-collection': return treasuryForm(false, true);
         case 'mobile-notifications': return showNotifications();
         case 'settings': return saveSettings();
     }
@@ -359,9 +334,6 @@ document.addEventListener('change', e => {
     if (field.id === 'payment-qr-file') setSettingsImage(field, 'paymentQrDraft');
     if (field.id === 'receipt-print-logo-file') setSettingsImage(field, 'receiptPrintLogoDraft');
     if (field.id === 'pimgIn') setPImg(field.files[0]);
-    if (field.id === 'wemp') $('#wamt').value = field.selectedOptions[0]?.dataset.rate || 0;
-    if (field.dataset.st) postRecord('staff-update', { id: Number(field.dataset.st), contributions: field.checked }, 'Payroll preference saved.');
-    if (field.dataset.da) postRecord('day-update', { id: Number(field.dataset.da), amount: field.value }, 'Work day updated.');
     if (field.id === 'budgetIn' && field.value !== '' && field.validity.valid) S.budget = Number(field.value);
 });
 
