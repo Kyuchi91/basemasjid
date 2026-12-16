@@ -3,6 +3,8 @@
     $details = $workspace['co'] ?? [];
     $signers = json_decode($branding['statement_signatories'] ?? '{}', true) ?? [];
     $statementPdf = [
+        'title' => $title,
+        'scope' => $scope,
         'mosque' => $branding['company'],
         'logo' => ($workspace['logo'] ?? null) ?: asset('art/mosque.png'),
         'particulars' => array_values(array_filter([

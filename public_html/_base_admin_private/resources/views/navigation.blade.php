@@ -12,7 +12,7 @@
 <nav @if ($isWorkspace) class="nav" id="nav" @endif aria-label="Menu utama">
     @foreach ($items as [$id, $icon, $english, $malay, $routes])
         @php
-            $href = $id === 'transactions' ? route('transactions') : ($isWorkspace ? '' : route('home')).'#'.$id;
+            $href = ($isWorkspace ? '' : route('home')).'#'.$id;
             $label = $isWorkspace ? $english : $malay;
         @endphp
         <a href="{{ $href }}" data-nav="{{ $id }}" data-label="{{ $label }}" @if (!$isWorkspace && request()->routeIs(...$routes)) aria-current="page" @endif>

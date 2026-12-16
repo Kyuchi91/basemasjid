@@ -295,6 +295,9 @@ document.addEventListener('click', e => {
         'Stop commitment', () => saveRecord('commitment-stop', { id: Number(d.commitmentStop) }, 'Commitment stopped.'));
     if (d.product) return productForm(Number(d.product));
     switch (d.act) {
+        case 'retry-transactions':
+            S.transactions = null;
+            return render();
         case 'print': return window.print();
         case 'buy': return purchaseForm(d.launcher !== undefined);
         case 'purchase-category': return purchaseCategoryForm();
@@ -305,6 +308,18 @@ document.addEventListener('click', e => {
         case 'friday-collection': return treasuryForm(false, true);
         case 'mobile-notifications': return showNotifications();
         case 'settings': return saveSettings();
+    }
+});
+
+document.addEventListener('submit', event => {
+    if (event.target.id !== 'transactions-filter') return;
+    event.preventDefault();
+    const next = transactionHash(event.target.elements.month.value);
+    if (next === location.hash) {
+        S.transactions = null;
+        render();
+    } else {
+        location.hash = next;
     }
 });
 

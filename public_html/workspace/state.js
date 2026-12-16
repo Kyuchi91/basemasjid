@@ -7,7 +7,7 @@ const S = {
     sales: [], chartData: [], rp: { k: 'm', v: '' }, budget: 15000,
     co: { name: 'Base Masjid', tag: '', reg: '', tin: '', sst: '', addr: '', phone: '', email: '', web: '', bank: '', acc: '', accn: '' },
     tpl: { q: templateDefaults(14), i: templateDefaults(7) }, pk: 'q', filter: 'All',
-    notify: { email: true, push: true }, today: '', first: '', report: null, defaultLang: 'ms', settingsLanguage: 'ms',
+    notify: { email: true, push: true }, today: '', first: '', report: null, transactions: null, defaultLang: 'ms', settingsLanguage: 'ms',
     paymentQr: null, paymentQrDraft: null,
     receiptPrintLogo: null, receiptPrintLogoDraft: null,
     receiptPaperWidth: '80', receiptPaperWidthDraft: '80'

@@ -181,3 +181,18 @@ Object.assign(MS, {
 });
 
 Object.assign(MS, { 'Statement signatures': 'Tandatangan Penyata' });
+
+Object.assign(MS, {
+    'Income statement': 'Penyata Pendapatan',
+    'Expense statement': 'Penyata Perbelanjaan',
+    'Statement month': 'Bulan penyata',
+    'Show transactions': 'Papar Transaksi',
+    'Loading transactions…': 'Memuatkan transaksi…',
+    'Account / Method': 'Akaun / Kaedah',
+    'Money in': 'Wang masuk',
+    'Money out': 'Wang keluar',
+    'Transaction pages': 'Halaman transaksi',
+    'No transactions for this month.': 'Tiada transaksi untuk bulan ini.',
+    'Previous': 'Sebelumnya',
+    'Next': 'Seterusnya',
+});

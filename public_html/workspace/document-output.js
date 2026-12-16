@@ -270,6 +270,9 @@ async function statementLogo(source) {
 }
 
 function buildMonthlyStatementPdf(pdf, statement, logo) {
+    const title = statement.title ?? 'Penyata Bulanan';
+    const scoped = statement.scope === 'income' || statement.scope === 'expense';
+    const income = statement.scope === 'income';
     const margin = 14;
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
@@ -283,8 +286,9 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     const rowFont = 8.5;
     const lineHeight = 4.15;
     const padding = 2.15;
-    const columnWidths = [22, 57, 39, 21, 21, width - 160];
-    const headers = ['Tarikh', 'Butiran / Kategori', 'Akaun / Kaedah', 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
+    const columnWidths = scoped ? [22, 72, width - 123, 29] : [22, 57, 39, 21, 21, width - 160];
+    const commonHeaders = ['Tarikh', 'Butiran / Kategori', 'Akaun / Kaedah'];
+    const headers = scoped ? [...commonHeaders, income ? 'Masuk (RM)' : 'Keluar (RM)'] : [...commonHeaders, 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
     let offset = margin;
     const columns = columnWidths.map((size, index) => {
         const column = { x: offset, size, numeric: index >= 3 };
@@ -334,7 +338,7 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
         }
 
         font(17, true, green);
-        pdf.text('Penyata Bulanan', right, top + 4.5, { align: 'right' });
+        pdf.text(title, right, top + 4.5, { align: 'right' });
         font(9, false, muted);
         pdf.text('Aliran Tunai Masjid', right, top + 10, { align: 'right' });
         font(8, true);
@@ -392,12 +396,20 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     }
 
     pageHeader(true);
-    transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
-    statement.entries.forEach((entry, index) => transactionRow(entry, false, index % 2 === 1));
+    if (!scoped) transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
+    statement.entries.forEach((entry, index) => {
+        const row = scoped ? [...entry.slice(0, 3), entry[income ? 3 : 4]] : entry;
+        transactionRow(row, false, index % 2 === 1);
+    });
     if (!statement.entries.length) transactionRow(['', 'Tiada transaksi untuk bulan ini.']);
-    transactionRow([statement.to, 'Baki Akhir', '', statement.totalReceived, statement.totalPaid, statement.closing], true);
+    const totals = scoped
+        ? [statement.to, income ? 'Jumlah Pendapatan' : 'Jumlah Perbelanjaan', '', income ? statement.totalReceived : statement.totalPaid]
+        : [statement.to, 'Baki Akhir', '', statement.totalReceived, statement.totalPaid, statement.closing];
+    transactionRow(totals, true);
 
-    const note = 'Baki merangkumi tunai dan semua akaun bank. Pindahan dalaman tidak mengubah jumlah baki.';
+    const note = scoped
+        ? 'Merangkumi semua akaun tunai dan bank bagi bulan yang dipilih. Pindahan dalaman dikecualikan.'
+        : 'Baki merangkumi tunai dan semua akaun bank. Pindahan dalaman tidak mengubah jumlah baki.';
     const signatures = [
         { title: 'Disediakan oleh', values: statement.preparedBy, x: margin, align: 'left' },
         { title: 'Disahkan oleh', values: statement.verifiedBy, x: right, align: 'right' },
@@ -433,7 +445,7 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
         pdf.text('Base Masjid', margin, pageHeight - 10);
         pdf.text(`Muka surat ${page} / ${pageCount}`, right, pageHeight - 10, { align: 'right' });
     }
-    pdf.setProperties({ title: 'Penyata Bulanan', subject: statement.period, author: statement.mosque });
+    pdf.setProperties({ title, subject: statement.period, author: statement.mosque });
 }
 
 async function downloadMonthlyStatementPdf(button) {

@@ -424,3 +424,5 @@ dialog .quick-sale-total{padding:10px 0 8px;margin-bottom:14px;border-bottom:2px
 .side .logo img,.mobile-workspace-brand img{object-fit:contain}
 .workspace-launcher .launcher-icon{border-radius:20px 20px 7px 7px}
 .workspace-launcher .launcher-icon[data-icon=receipt],.workspace-launcher .launcher-icon[data-icon=voucher]{background:var(--accent);color:var(--ink)}
+
+.transaction-page-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

@@ -271,23 +271,64 @@ final class AccountingController
 
     public function monthlyStatement(Request $request): View
     {
+        return $this->cashflowStatement($request);
+    }
+
+    public function incomeStatement(Request $request): View
+    {
+        return $this->cashflowStatement($request, 'income');
+    }
+
+    public function expenseStatement(Request $request): View
+    {
+        return $this->cashflowStatement($request, 'expense');
+    }
+
+    private function cashflowStatement(Request $request, ?string $scope = null): View
+    {
         $period = $this->statementMonth($request);
         $month = $period->format('Y-m');
         $from = $period->toDateString();
         $to = $period->endOfMonth()->toDateString();
         $statement = $this->books->monthlyStatement($from, $to);
+        [$title, $filenamePrefix, $statementRoute, $direction] = match ($scope) {
+            'income' => ['Penyata Pendapatan', 'Penyata-Pendapatan', 'reports.income-statement', 'received'],
+            'expense' => ['Penyata Perbelanjaan', 'Penyata-Perbelanjaan', 'reports.expense-statement', 'paid'],
+            default => ['Penyata Bulanan', 'Penyata-Bulanan', 'reports.monthly-statement', null],
+        };
+        if ($direction !== null) {
+            $statement['entries'] = $statement['entries']->where($direction, '>', 0)->map(function (object $entry) use ($direction) {
+                $entry->accounts = $entry->accounts->where($direction, '>', 0)->values();
 
-        return $this->page('monthly-statement', compact('month', 'from', 'to') + $statement);
+                return $entry;
+            })->values();
+        }
+        $filename = $filenamePrefix.'-'.$month;
+
+        return $this->page('monthly-statement', compact('month', 'from', 'to', 'scope', 'title', 'filename', 'statementRoute') + $statement);
     }
 
-    public function transactions(Request $request): View
+    public function transactions(Request $request): JsonResponse|RedirectResponse
     {
+        if (! $request->expectsJson()) {
+            $query = $request->only(['month', 'page']);
+
+            return redirect()->to(route('home').'#transactions'.($query ? '?'.http_build_query($query) : ''));
+        }
+
         $period = $this->statementMonth($request);
         $month = $period->format('Y-m');
         $entries = $this->books->cashTransactions($period->toDateString(), $period->endOfMonth()->toDateString())
-            ->simplePaginate(30)->withQueryString();
+            ->simplePaginate(30);
 
-        return $this->page('transactions', compact('month', 'entries'));
+        return response()->json([
+            'month' => $month, 'page' => $entries->currentPage(), 'hasMore' => $entries->hasMorePages(),
+            'rows' => $entries->getCollection()->map(fn (object $entry) => [
+                'day' => $entry->posted_on, 'memo' => $entry->memo,
+                'account' => $entry->account_code === Books::CASH ? 'Tunai' : $entry->account_name,
+                'method' => Books::activityMethod($entry), 'received' => (int) $entry->received, 'paid' => (int) $entry->paid,
+            ]),
+        ]);
     }
 
     public function fridayStatement(Request $request): View

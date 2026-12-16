@@ -80,12 +80,50 @@ function treasuryList(expense) {
         : receiptList(list);
     return `<div class="toolbar"><h1>${title}</h1>
       <div class="invoice-actions"><button class="btn" data-act="${expense ? 'expense' : 'receipt'}">${action}</button>
+        <a class="btn alt" href="${expense ? EXPENSE_STATEMENT_URL : INCOME_STATEMENT_URL}">${expense ? 'Expense statement' : 'Income statement'}</a>
         ${expense ? '<a class="btn alt" href="#purchases">Purchases</a>' : S.fridayCollectionAccount
             ? '<button class="btn alt" data-act="friday-collection">Record Friday collection</button>' : ''}
       </div></div>
       <section class="panel"><div class="toolbar transaction-toolbar"><label>${expense ? 'Find expense' : 'Find receipt'}
         <input data-transaction-search type="search"></label></div>${table}
         <p class="sub" id="transaction-empty" ${list.length ? 'hidden' : ''}>${empty}</p></section>`;
+}
+
+function transactionsView() {
+    const query = transactionParams();
+    const month = query.get('month');
+    const monthParam = encodeURIComponent(month);
+    const header = `<div class="toolbar"><h1>Transactions</h1></div>
+      <section class="panel">
+        <form id="transactions-filter" class="toolbar">
+          <label>Statement month <input type="month" name="month" value="${esc(month)}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required></label>
+          <button class="btn alt" type="submit">Show transactions</button>
+        </form>
+        <div class="invoice-actions">
+          <a class="btn" href="${MONTHLY_STATEMENT_URL}?month=${monthParam}">Monthly statement</a>
+          <a class="btn alt" href="${INCOME_STATEMENT_URL}?month=${monthParam}">Income statement</a>
+          <a class="btn alt" href="${EXPENSE_STATEMENT_URL}?month=${monthParam}">Expense statement</a>
+          <a class="btn alt" href="${FRIDAY_STATEMENT_URL}?month=${monthParam}">Friday collection statement</a>
+        </div>
+      </section>`;
+    const state = S.transactions?.query === query.toString() ? S.transactions : null;
+    if (state?.error) return header + `<p role="alert">${esc(state.error)}</p><button class="btn alt" type="button" data-act="retry-transactions">Retry</button>`;
+    if (!state?.result) return header + '<p role="status">Loading transactions…</p>';
+    const { rows, page, hasMore } = state.result;
+    const amount = sen => sen ? money(sen / 100) : '—';
+    const table = rows.length
+        ? `<div class="tw"><table><thead><tr><th>Date</th><th>Description</th><th>Account / Method</th><th>Money in</th><th>Money out</th></tr></thead>
+            <tbody>${rows.map(row => `<tr><td>${displayDate(row.day, LANG === 'ms' ? 'ms-MY' : 'en-MY')}</td><td>${esc(row.memo)}</td>
+              <td>${esc(row.account)}${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}</td>
+              <td>${amount(row.received)}</td><td>${amount(row.paid)}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="sub">No transactions for this month.</p>';
+    const pager = page > 1 || hasMore
+        ? `<nav class="transaction-page-links" aria-label="Transaction pages">
+            ${page > 1 ? `<a class="btn alt sm" href="${esc(transactionHash(month, page - 1))}">Previous</a>` : ''}
+            ${hasMore ? `<a class="btn alt sm" href="${esc(transactionHash(month, page + 1))}">Next</a>` : ''}
+          </nav>`
+        : '';
+    return header + `<section class="panel">${table}${pager}</section>`;
 }
 
 function commitmentsView() {
@@ -104,7 +142,7 @@ function overviewQuickActions(placement) {
       <button class="btn" data-act="receipt">Record income</button>
       <button class="btn alt" data-act="expense">Record expense</button>
       <button class="btn alt" data-act="buy">Add purchase</button>
-      <a class="btn alt" href="${TRANSACTIONS_URL}">Transactions</a>
+      <a class="btn alt" href="#transactions">Transactions</a>
       </div></section>`;
 }
 
@@ -130,7 +168,7 @@ function workspaceLauncher() {
     const apps = [
         ['Income', 'receipt', '#income'],
         ['Expenses', 'voucher', '#expenses'],
-        ['Transactions', 'transactions', TRANSACTIONS_URL],
+        ['Transactions', 'transactions', '#transactions'],
         ['Monthly statement', 'statement', MONTHLY_STATEMENT_URL],
         ['Friday collection statement', 'coins', FRIDAY_STATEMENT_URL],
         ['Reports', 'reports', '#reports'],
@@ -152,6 +190,7 @@ const mobileViews = {
 };
 
 const V = {
+    transactions: transactionsView,
     income: () => treasuryList(false),
     expenses: () => treasuryList(true),
     overview: () => `<div class="hero masjid-hero"><img data-i="mosque" alt="" width="68"><div><h1>${esc(S.co.name)}</h1><p class="sub">Treasurer overview</p></div></div>
@@ -249,8 +288,7 @@ function chart() {
 
 function render() {
     if (!workspaceReady) return;
-    const hash = location.hash.slice(1);
-    if (hash === 'transactions') { location.replace(TRANSACTIONS_URL); return; }
+    const hash = location.hash.slice(1).split('?')[0];
     const page = ({ receipts: 'income', 'transactions-receipts': 'income', vouchers: 'expenses' })[hash] ?? hash;
     const mobile = document.documentElement.dataset.workspaceView === 'mobile';
     const v = Object.hasOwn(V, page) || (mobile && Object.hasOwn(mobileViews, page))
@@ -270,6 +308,7 @@ function render() {
     $('.site-credit').classList.toggle('no-print', v !== 'reports');
     chart();
     if (v === 'reports') loadReport();
+    if (v === 'transactions') loadTransactions();
     tr($('.app'));
     cardify();
     paint();

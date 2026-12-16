@@ -232,12 +232,15 @@ final class AccountingTest extends TestCase
         $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertJsonPath('url', null);
         $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertJsonPath('url', null);
         $cash = [...$form, 'request_id' => (string) Str::uuid(), 'purpose' => 'Bayaran alat tulis', 'method' => 'cash'];
-        $voucher = $this->postJson('/admin/workspace/expense', $cash)->assertOk()->json('url');
-        $this->get($voucher)->assertOk()->assertSee('Bayaran alat tulis');
+        $voucher = $this->postJson('/admin/workspace/expense', $cash)->assertOk()->json();
+        $this->get($voucher['url'])->assertOk()->assertSee('Bayaran alat tulis');
         $this->assertDatabaseCount('journals', 2);
 
-        $this->get('/admin/transactions?month=2024-08')->assertOk()
-            ->assertSee('Bayaran air')->assertSee('Bayaran alat tulis')->assertSee('Penyata Bulanan (PDF)');
+        $this->get('/admin/transactions?month=2024-08')->assertRedirect('/admin#transactions?month=2024-08');
+        $this->getJson('/admin/transactions?month=2024-08')->assertOk()
+            ->assertJsonPath('month', '2024-08')
+            ->assertJsonPath('rows.0.memo', $voucher['number'].' · Bayaran alat tulis')
+            ->assertJsonPath('rows.1.memo', 'Bayaran air');
         $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
             ->assertViewHas('closing', -8000)
             ->assertSee('data-statement-download="Penyata-Bulanan-2024-08"', false);
@@ -299,5 +302,31 @@ final class AccountingTest extends TestCase
         $this->assertSame('01/08/2024 – 31/08/2024', $data['period']);
         $this->assertSame(['Aminah Hasan', 'Bendahari Kehormat'], $data['preparedBy']);
         $this->assertSame(['Ibrahim Omar', 'Pengerusi Jawatankuasa'], $data['verifiedBy']);
+    }
+
+    public function test_separate_statements_select_only_their_direction_and_exclude_internal_transfers(): void
+    {
+        $this->get('/admin/reports/income-statement')->assertRedirect('/admin/login');
+        $this->get('/admin/reports/expense-statement')->assertRedirect('/admin/login');
+        $this->actingAs($this->admin());
+        $journal = app(Journal::class);
+        $post = function (string $memo, string $debit, string $credit, int $amount) use ($journal) {
+            $journal->post('2024-08-12', $memo, [
+                ['account_code' => $debit, 'debit' => $amount, 'credit' => 0],
+                ['account_code' => $credit, 'debit' => 0, 'credit' => $amount],
+            ], 'manual');
+        };
+        $post('Kutipan masjid', Books::CASH, Books::SALES, 10000);
+        $post('Bil air', Books::PURCHASES, Books::BANK, 4500);
+        $post('Pindahan tunai ke bank', Books::BANK, Books::CASH, 2000);
+
+        $this->get('/admin/reports/income-statement?month=2024-08')->assertOk()
+            ->assertViewHas('entries', fn ($entries) => $entries->pluck('memo')->all() === ['Kutipan masjid'])
+            ->assertSee('Jumlah Pendapatan')->assertSee('Penyata-Pendapatan-2024-08')
+            ->assertDontSee('Keluar (RM)')->assertDontSee('Baki Akhir');
+        $this->get('/admin/reports/expense-statement?month=2024-08')->assertOk()
+            ->assertViewHas('entries', fn ($entries) => $entries->pluck('memo')->all() === ['Bil air'])
+            ->assertSee('Jumlah Perbelanjaan')->assertSee('Penyata-Perbelanjaan-2024-08')
+            ->assertDontSee('Masuk (RM)')->assertDontSee('Baki Akhir');
     }
 }

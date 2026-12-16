@@ -50,6 +50,8 @@ Route::prefix('admin')->group(function () {
         Route::patch('/bank-accounts/{code}', [AccountingController::class, 'renameBankAccount'])->whereNumber('code')->name('bank-accounts.rename');
         Route::get('/reports', [AccountingController::class, 'reports'])->name('reports');
         Route::get('/reports/monthly-statement', [AccountingController::class, 'monthlyStatement'])->name('reports.monthly-statement');
+        Route::get('/reports/income-statement', [AccountingController::class, 'incomeStatement'])->name('reports.income-statement');
+        Route::get('/reports/expense-statement', [AccountingController::class, 'expenseStatement'])->name('reports.expense-statement');
         Route::get('/reports/friday-collections', [AccountingController::class, 'fridayStatement'])->name('reports.friday-statement');
         Route::get('/transactions', [AccountingController::class, 'transactions'])->name('transactions');
         Route::get('/settings', [AccountingController::class, 'settings'])->name('settings');
