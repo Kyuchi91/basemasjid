@@ -336,6 +336,26 @@ final class AccountingController
         return $this->page('settings');
     }
 
+    public function statementSignatures(): View
+    {
+        return $this->page('statement-signatures');
+    }
+
+    public function saveStatementSignatures(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'treasurer_name' => ['nullable', 'string', 'max:100'],
+            'treasurer_position' => ['nullable', 'string', 'max:100'],
+            'chairperson_name' => ['nullable', 'string', 'max:100'],
+            'chairperson_position' => ['nullable', 'string', 'max:100'],
+        ]);
+        DB::table('settings')->updateOrInsert(['key' => 'statement_signatories'], [
+            'value' => json_encode($data, JSON_THROW_ON_ERROR),
+        ]);
+
+        return to_route('settings.statement-signatures')->with('status', 'Butiran tandatangan penyata disimpan.');
+    }
+
     public function saveSettings(Request $request): RedirectResponse
     {
         $data = $request->validate([

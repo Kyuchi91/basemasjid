@@ -268,4 +268,27 @@ final class AccountingTest extends TestCase
             ->assertViewHas('entries', fn ($entries) => $entries->pluck('received')->all() === [10000, 0])
             ->assertViewHas('closing', 10000);
     }
+
+    public function test_monthly_statement_shows_mosque_particulars_and_both_configured_signatories(): void
+    {
+        $this->post('/admin/settings/statement-signatures', [])->assertRedirect('/admin/login');
+        $this->actingAs($this->admin());
+        DB::table('settings')->insert([
+            ['key' => 'company', 'value' => 'Masjid Al-Amanah'],
+            ['key' => 'workspace', 'value' => json_encode(['co' => [
+                'reg' => 'MAS-112', 'addr' => 'Jalan Amanah', 'phone' => '03-1234 5678', 'email' => 'masjid@example.test',
+            ]], JSON_THROW_ON_ERROR)],
+        ]);
+
+        $this->post('/admin/settings/statement-signatures', [
+            'treasurer_name' => 'Aminah Hasan', 'treasurer_position' => 'Bendahari Kehormat',
+            'chairperson_name' => 'Ibrahim Omar', 'chairperson_position' => 'Pengerusi Jawatankuasa',
+        ])->assertRedirect('/admin/settings/statement-signatures');
+
+        $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
+            ->assertSee('/art/mosque.png')->assertSee('Masjid Al-Amanah')->assertSee('Jalan Amanah')
+            ->assertSee('MAS-112')->assertSee('masjid@example.test')->assertSee('01/08/2024')->assertSee('31/08/2024')
+            ->assertSeeInOrder(['Disediakan oleh', 'Tandatangan', 'Aminah Hasan', 'Bendahari Kehormat', 'Masjid Al-Amanah',
+                'Disahkan oleh', 'Tandatangan', 'Ibrahim Omar', 'Pengerusi Jawatankuasa', 'Masjid Al-Amanah']);
+    }
 }

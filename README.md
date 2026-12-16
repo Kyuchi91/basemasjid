@@ -2,7 +2,7 @@
 
 A PHP and JavaScript accounting app for one masjid or surau per installation. It includes income receipts, expenses, cash payment vouchers, purchases, reports, and SQLite backup downloads.
 
-Open **Transaksi → Penyata Bulanan** for a single monthly cashflow statement covering cash and all registered bank accounts. It shows the purpose, account, method, and combined running balance. Internal transfers move funds between accounts without increasing the monthly receipts or payments. Record Friday collections under **Pendapatan → Kutipan Jumaat**, then open **Penyata Kutipan Jumaat** for weekly totals and the monthly total.
+Open **Transaksi → Penyata Bulanan** for a single monthly cashflow statement covering cash and all registered bank accounts. It shows the purpose, account, method, and combined running balance. Internal transfers move funds between accounts without increasing the monthly receipts or payments. Set the names and positions under **Tetapan → Tandatangan Penyata**. The A4 statement uses the mosque logo and particulars, with signature spaces for the bendahari and pengerusi. Record Friday collections under **Pendapatan → Kutipan Jumaat**, then open **Penyata Kutipan Jumaat** for weekly totals and the monthly total.
 
 The mobile workspace uses an icon-based launcher. The mobile launcher has shortcuts for Pendapatan, Perbelanjaan, Transaksi, and the two statements.
 

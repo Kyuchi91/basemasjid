@@ -436,14 +436,14 @@ final class Books
 
     private function activityRows(string $from, string $to): Builder
     {
-        $fields = ['entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'line.account_code', 'account.name'];
+        $fields = ['entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name'];
         return DB::table('journal_lines as line')
             ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
             ->join('accounts as account', 'account.code', '=', 'line.account_code')
             ->leftJoin('documents as doc', 'doc.id', '=', 'entry.document_id')
             ->whereBetween('entry.posted_on', [$from, $to])
             ->groupBy(...$fields)
-            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'line.account_code', 'account.name as account_name')
+            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name as account_name')
             ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid');
     }
 

@@ -87,3 +87,8 @@
 
 .statement-header { margin-bottom: 14px; }
 .book-statement .statement-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.statement-signature-fields { width: 100%; }
+.statement-signature-fields fieldset { border: 1px solid var(--grid); border-radius: 4px; min-width: 0; padding: 12px; }
+.statement-signature-fields legend { padding: 0 5px; font-weight: 800; }
+.statement-signature-fields label { display: block; margin-bottom: 10px; }

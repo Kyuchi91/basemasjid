@@ -179,3 +179,5 @@ Object.assign(MS, {
     'Landscape PDF (A4)': 'PDF melintang (A4)',
     'Receipt details': 'Butiran terimaan',
 });
+
+Object.assign(MS, { 'Statement signatures': 'Tandatangan Penyata' });

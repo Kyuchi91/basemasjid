@@ -198,46 +198,78 @@ async function downloadReceiptPng(source, number, button) {
         setButtonBusy(button, false);
     }
 }
+function documentPdfPages(height, limit, boundaries, continuation) {
+    const pages = [];
+    for (let start = 0; start < height;) {
+        const repeated = start > 0 && continuation
+            ? (start < continuation.tableEnd ? continuation.tableHeader : continuation.masthead) : 0;
+        const header = repeated < limit / 2 ? repeated : 0;
+        const available = limit - header;
+        const maxEnd = Math.min(start + available, height);
+        const end = maxEnd === height ? maxEnd :
+            boundaries.find(boundary => boundary > start + available / 2 && boundary <= maxEnd) ?? maxEnd;
+        pages.push({ start, end, header });
+        start = end;
+    }
+    return pages;
+}
+
 async function downloadDocumentPdf(source, filename, button) {
     if (!source || button.disabled) return;
     const stage = document.createElement('div');
     const copy = source.cloneNode(true);
     setButtonBusy(button, true);
     const landscape = source.matches('.receipt-landscape');
+    const officialStatement = source.matches('.official-statement');
     stage.className = landscape ? 'pdf-stage landscape-stage' : 'pdf-stage';
     stage.replaceChildren(copy);
     document.body.append(stage);
     try {
         await Promise.all(['html2canvas-1.4.1', 'jspdf-4.2.1'].map(loadDocumentLibrary));
-        await document.fonts.ready;
+        await Promise.all([document.fonts.ready, outputImagesReady(copy)]);
+        if (officialStatement) fitReceiptLogo(copy.querySelector('.statement-logo'));
         const scale = 2;
         let boundaries = [];
+        let continuation;
         const bitmap = await window.html2canvas(copy, {
             scale, backgroundColor: '#fff', windowWidth: 1000, logging: false,
             onclone: (_, documentCopy) => {
                 const top = documentCopy.getBoundingClientRect().top;
-                boundaries = [...documentCopy.querySelectorAll(':scope > *, tr, .tots > div, .ft li')]
-                    .map(section => Math.round((section.getBoundingClientRect().bottom - top) * scale))
-                    .sort((a, b) => b - a);
+                const bottom = section => Math.round((section.getBoundingClientRect().bottom - top) * scale);
+                boundaries = [...documentCopy.querySelectorAll(':scope > *, tr, .tots > div, .ft li')].map(bottom).sort((a, b) => b - a);
+                if (officialStatement) {
+                    continuation = {
+                        masthead: bottom(documentCopy.querySelector('.official-statement-header')),
+                        tableHeader: bottom(documentCopy.querySelector('thead')),
+                        tableEnd: bottom(documentCopy.querySelector('table')),
+                    };
+                }
             }
         });
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait', compress: true });
         const margin = 14;
         const width = pdf.internal.pageSize.getWidth() - 2 * margin;
-        const pageHeight = pdf.internal.pageSize.getHeight() - 2 * margin;
+        const pageHeight = pdf.internal.pageSize.getHeight() - 2 * margin - (officialStatement ? 7 : 0);
         const limit = Math.floor(bitmap.width * pageHeight / width);
+        if (limit < 1 || bitmap.height < 1) throw new Error('Document has no printable area.');
         const pageImage = document.createElement('canvas');
         pageImage.width = bitmap.width;
-        for (let start = 0; start < bitmap.height;) {
-            const maxEnd = Math.min(start + limit, bitmap.height);
-            const end = maxEnd === bitmap.height ? maxEnd :
-                boundaries.find(boundary => boundary > start + limit / 2 && boundary <= maxEnd) ?? maxEnd;
-            const height = end - start;
-            pageImage.height = height;
-            pageImage.getContext('2d').drawImage(bitmap, 0, start, bitmap.width, height, 0, 0, bitmap.width, height);
-            if (start > 0) pdf.addPage();
-            pdf.addImage(pageImage, 'PNG', margin, margin, width, height * width / bitmap.width, undefined, 'FAST');
-            start = end;
+        const pages = documentPdfPages(bitmap.height, limit, boundaries, continuation);
+        for (const [index, page] of pages.entries()) {
+            const height = page.end - page.start;
+            pageImage.height = page.header + height;
+            const context = pageImage.getContext('2d');
+            if (page.header > 0) {
+                context.drawImage(bitmap, 0, 0, bitmap.width, page.header, 0, 0, bitmap.width, page.header);
+            }
+            context.drawImage(bitmap, 0, page.start, bitmap.width, height, 0, page.header, bitmap.width, height);
+            if (index > 0) pdf.addPage();
+            pdf.addImage(pageImage, 'PNG', margin, margin, width, pageImage.height * width / bitmap.width, undefined, 'FAST');
+            if (officialStatement) {
+                pdf.setFontSize(8);
+                pdf.setTextColor(66, 90, 82);
+                pdf.text(`Muka surat ${index + 1} / ${pages.length}`, margin + width, margin + pageHeight + 5, { align: 'right' });
+            }
         }
         pdf.setProperties({ title: filename });
         pdf.save(filename + '.pdf');

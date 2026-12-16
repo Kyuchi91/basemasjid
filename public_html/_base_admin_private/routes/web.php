@@ -54,5 +54,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/transactions', [AccountingController::class, 'transactions'])->name('transactions');
         Route::get('/settings', [AccountingController::class, 'settings'])->name('settings');
         Route::post('/settings', [AccountingController::class, 'saveSettings'])->name('settings.save');
+        Route::get('/settings/statement-signatures', [AccountingController::class, 'statementSignatures'])->name('settings.statement-signatures');
+        Route::post('/settings/statement-signatures', [AccountingController::class, 'saveStatementSignatures'])->name('settings.statement-signatures.save');
     });
 });

@@ -153,3 +153,80 @@
     #pdoc.landscape-stage .receipt-landscape { border-radius: 0; box-shadow: none; }
     #pdoc.landscape-stage .receipt-wide-body { grid-template-columns: minmax(180px, .75fr) minmax(0, 1.25fr); }
 }
+
+.official-statement {
+    --text: #173832;
+    --muted: #425a52;
+    --head: #e1ede7;
+    --grid: #c2d5cc;
+    --line: #547d70;
+    --panel: #fff;
+    color: var(--text);
+    background: #fff;
+    width: 100%;
+    max-width: 980px;
+    margin-inline: auto;
+    padding: clamp(14px, 3vw, 26px);
+    border-top: 4px solid #245b4e;
+    overflow-wrap: anywhere;
+}
+.pdf-stage .official-statement { border-top: 4px solid #245b4e; }
+.official-statement-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 14px;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+}
+.statement-mosque { display: flex; align-items: flex-start; gap: 10px; }
+.statement-logo { flex: none; object-fit: contain; }
+.statement-mosque strong { display: block; font-size: 17px; }
+.statement-mosque p, .statement-title p, .statement-title dt { margin: 0; font-size: 12px; color: var(--muted); }
+.statement-address { white-space: pre-line; }
+.statement-title { text-align: right; }
+.official-statement .statement-title h1 { margin: 0; font-size: clamp(21px, 3.5vw, 28px); line-height: 1.15; }
+.statement-title dl { margin: 7px 0 0; }
+.statement-title dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.official-statement table { font-size: 12px; border-collapse: collapse; }
+.official-statement .book-table td, .official-statement .book-table th { padding: 6px; vertical-align: top; }
+.official-statement thead th { background: var(--head); }
+.official-statement .book-table tbody td, .official-statement .book-table tbody th { border-bottom: 1px solid var(--grid); }
+.official-statement .statement-opening { background: #f5f8f6; }
+.official-statement .statement-closing { background: #eaf2ed; border-top: 2px solid var(--line); }
+.statement-note { margin: 9px 0 0; color: var(--muted); font-size: 11px; }
+.statement-approval {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(18px, 6vw, 72px);
+    border-top: 1px solid var(--line);
+    margin-top: 20px;
+    padding-top: 13px;
+    break-inside: avoid;
+}
+.statement-signature:last-child { text-align: right; }
+.official-statement .statement-signature h2 { font-size: 13px; margin: 0; }
+.statement-signature p, .statement-signature strong { display: block; margin: 0; font-size: 12px; }
+.signature-line {
+    width: min(100%, 210px);
+    padding-top: 36px;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    margin-bottom: 5px;
+}
+.statement-signature:last-child .signature-line { margin-left: auto; }
+@media screen and (max-width: 560px) {
+    .official-statement-header { grid-template-columns: 1fr; }
+    .statement-title { text-align: left; }
+    .pdf-stage .official-statement-header { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .pdf-stage .statement-title { text-align: right; }
+}
+@media print {
+    #pdoc .official-statement {
+        border-inline: 0; border-bottom: 0; border-radius: 0;
+        padding: 8px 0 0; margin: 0; break-inside: auto;
+    }
+    #pdoc .official-statement thead { display: table-header-group; }
+    #pdoc .official-statement .book-table { overflow: visible; }
+}
