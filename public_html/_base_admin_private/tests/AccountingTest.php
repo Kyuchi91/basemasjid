@@ -7,8 +7,10 @@ use App\Domain\Journal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 final class AccountingTest extends TestCase
@@ -218,10 +220,17 @@ final class AccountingTest extends TestCase
         $record('2024-08-30', '75.50', $account);
         $record('2024-09-01', '90.00', $account);
 
-        $this->get('/admin/reports/friday-collections?month=2024-08')->assertOk()
+        $response = $this->get('/admin/reports/friday-collections?month=2024-08')->assertOk()
             ->assertViewHas('weeks', fn ($weeks) => array_column($weeks, 'amount') === [4050, 2500, 0, 0, 7550])
             ->assertViewHas('total', 14100)
-            ->assertSee('Penyata-Kutipan-Jumaat-2024-08');
+            ->assertSee('data-statement-download="Penyata-Kutipan-Jumaat-2024-08"', false);
+        $this->assertSame(1, preg_match('/<script type="application\/json" id="monthly-statement-pdf-data">(.*?)<\/script>/s',
+            $response->getContent(), $match));
+        $data = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('friday', $data['scope']);
+        $this->assertSame('141.00', $data['totalReceived']);
+        $this->assertSame(['Minggu 5', '26/08/2024 – 31/08/2024', '75.50'], $data['entries'][4]);
+        $this->assertSame(['40.50', '25.00', '0.00', '0.00', '75.50'], array_column($data['entries'], 2));
     }
 
     public function test_cash_and_bank_expenses_appear_in_transactions_and_the_monthly_pdf_view(): void
@@ -270,6 +279,61 @@ final class AccountingTest extends TestCase
             ->assertSee('Maybank Tabung Am')->assertSee('Bank Islam Program')->assertSee('Kod QR')->assertSee('Pindahan dalaman')
             ->assertViewHas('entries', fn ($entries) => $entries->pluck('received')->all() === [10000, 0])
             ->assertViewHas('closing', 10000);
+    }
+
+    public function test_admin_can_manage_an_encrypted_gemini_key_and_test_model_access(): void
+    {
+        $path = '/admin/settings/ai';
+        $this->get($path)->assertRedirect('/admin/login');
+        $this->post($path.'/test')->assertRedirect('/admin/login');
+        $this->actingAs($this->admin());
+
+        $key = 'fake-gemini-api-key-for-tests';
+        $endpoint = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1';
+        Http::preventStrayRequests()->fake([$endpoint => Http::response(['models' => [['name' => 'models/test']]])]);
+
+        $this->get($path)->assertOk();
+        $this->post($path.'/test')->assertSessionHasErrors('gemini_api_key');
+        Http::assertNothingSent();
+
+        $this->from($path)->post($path, ['gemini_api_key' => 'invalid key'])
+            ->assertSessionHasErrors('gemini_api_key');
+        $this->assertNull(session()->getOldInput('gemini_api_key'));
+
+        $this->post($path, ['gemini_api_key' => $key])->assertRedirect($path);
+        $encrypted = DB::table('settings')->where('key', 'gemini_api_key')->value('value');
+        $this->assertNotSame($key, $encrypted);
+        $this->assertSame($key, Crypt::decryptString($encrypted));
+        $this->get($path)->assertOk()->assertSee('Uji Sambungan')->assertDontSee($key)->assertDontSee($encrypted);
+        $this->getJson('/admin/workspace/data')->assertOk()->assertDontSee($key)->assertDontSee($encrypted);
+
+        $this->post($path.'/test')->assertRedirect($path)->assertSessionHas('status', 'Sambungan Gemini berjaya.');
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === $endpoint
+            && $request->method() === 'GET' && $request->hasHeader('x-goog-api-key', $key)
+            && $request->body() === '');
+
+        $this->delete($path)->assertRedirect($path);
+        $this->assertDatabaseMissing('settings', ['key' => 'gemini_api_key']);
+    }
+
+    public function test_gemini_connection_errors_keep_provider_details_private(): void
+    {
+        $this->actingAs($this->admin());
+        $path = '/admin/settings/ai';
+        $this->post($path, ['gemini_api_key' => 'fake-invalid-key'])->assertRedirect($path);
+        Http::preventStrayRequests()->fake([
+            'https://generativelanguage.googleapis.com/v1beta/models*' =>
+                Http::response(['error' => 'Provider detail fake-invalid-key'], 403),
+        ]);
+
+        $this->post($path.'/test')->assertRedirect($path)->assertSessionHasErrors('gemini_api_key');
+        $this->get($path)->assertOk()->assertSee('Gemini menolak akses')->assertDontSee('fake-invalid-key');
+
+        DB::table('settings')->where('key', 'gemini_api_key')->update(['value' => 'unreadable']);
+        $this->post($path.'/test')->assertRedirect($path)->assertSessionHasErrors('gemini_api_key');
+        Http::assertSentCount(1);
+        $this->get($path)->assertOk()->assertSee('Sila simpan semula kunci API Gemini');
     }
 
     public function test_monthly_statement_passes_mosque_particulars_and_signatories_to_pdf_only(): void

@@ -56,6 +56,10 @@ Route::prefix('admin')->group(function () {
         Route::get('/transactions', [AccountingController::class, 'transactions'])->name('transactions');
         Route::get('/settings', [AccountingController::class, 'settings'])->name('settings');
         Route::post('/settings', [AccountingController::class, 'saveSettings'])->name('settings.save');
+        Route::get('/settings/ai', [AccountingController::class, 'aiSettings'])->name('settings.ai');
+        Route::post('/settings/ai', [AccountingController::class, 'saveAiSettings'])->name('settings.ai.save');
+        Route::post('/settings/ai/test', [AccountingController::class, 'testAiSettings'])->middleware('throttle:6,1')->name('settings.ai.test');
+        Route::delete('/settings/ai', [AccountingController::class, 'clearAiSettings'])->name('settings.ai.clear');
         Route::get('/settings/statement-signatures', [AccountingController::class, 'statementSignatures'])->name('settings.statement-signatures');
         Route::post('/settings/statement-signatures', [AccountingController::class, 'saveStatementSignatures'])->name('settings.statement-signatures.save');
     });

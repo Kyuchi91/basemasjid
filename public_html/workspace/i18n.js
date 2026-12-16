@@ -171,6 +171,7 @@ Object.assign(MS, {
 Object.assign(MS, {
     'Overview': 'Ringkasan',
     'Bank accounts': 'Akaun Bank',
+    'AI connection': 'Sambungan AI',
     'Bank account': 'Akaun bank',
     'Bank transfer': 'Pindahan bank',
     'Additional receipt details (optional)': 'Butiran tambahan resit (pilihan)',

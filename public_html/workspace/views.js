@@ -228,6 +228,7 @@ ${commitmentsView()}
             <input type="hidden" name="_token" value="${esc(csrf)}"><button class="btn alt" type="submit">Download backup</button>
           </form></section>
         <section class="panel"><h2>Accounting</h2>
+          <p><a href="/admin/settings/ai">AI connection</a></p>
           <p><a href="/admin/bank-accounts">Bank accounts</a> · <a href="/admin/settings/statement-signatures">Statement signatures</a></p>
           <p><a href="/admin/accounts">Chart of accounts</a> · <a href="/admin/journal#manual-entry">Manual journal entry</a></p>
           <label>Monthly purchase budget (MYR)<input id="budgetIn" type="number" step="0.01" min="0" value="${S.budget}"></label></section>

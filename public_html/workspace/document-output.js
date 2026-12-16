@@ -273,6 +273,8 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     const title = statement.title ?? 'Penyata Bulanan';
     const scoped = statement.scope === 'income' || statement.scope === 'expense';
     const income = statement.scope === 'income';
+    const friday = statement.scope === 'friday';
+    const cashflow = !scoped && !friday;
     const margin = 14;
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
@@ -286,12 +288,16 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     const rowFont = 8.5;
     const lineHeight = 4.15;
     const padding = 2.15;
-    const columnWidths = scoped ? [22, 72, width - 123, 29] : [22, 57, 39, 21, 21, width - 160];
+    const columnWidths = friday ? [33, width - 69, 36]
+        : scoped ? [22, 72, width - 123, 29] : [22, 57, 39, 21, 21, width - 160];
     const commonHeaders = ['Tarikh', 'Butiran / Kategori', 'Akaun / Kaedah'];
-    const headers = scoped ? [...commonHeaders, income ? 'Masuk (RM)' : 'Keluar (RM)'] : [...commonHeaders, 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
+    const headers = friday ? ['Minggu', 'Tempoh', 'Kutipan (RM)']
+        : scoped ? [...commonHeaders, income ? 'Masuk (RM)' : 'Keluar (RM)']
+            : [...commonHeaders, 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
+    const tableTitle = friday ? 'KUTIPAN JUMAAT MENGIKUT MINGGU' : 'AKTIVITI ALIRAN TUNAI';
     let offset = margin;
     const columns = columnWidths.map((size, index) => {
-        const column = { x: offset, size, numeric: index >= 3 };
+        const column = { x: offset, size, numeric: index >= (friday ? 2 : 3) };
         offset += size;
         return column;
     });
@@ -340,7 +346,7 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
         font(17, true, green);
         pdf.text(title, right, top + 4.5, { align: 'right' });
         font(9, false, muted);
-        pdf.text('Aliran Tunai Masjid', right, top + 10, { align: 'right' });
+        pdf.text(friday ? 'Kutipan Mengikut Minggu' : 'Aliran Tunai Masjid', right, top + 10, { align: 'right' });
         font(8, true);
         pdf.text('TEMPOH PENYATA', right, top + 17, { align: 'right' });
         font(9);
@@ -354,7 +360,7 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
         pdf.setFillColor(green);
         pdf.rect(margin, y, width, 7, 'F');
         font(9, true, '#FFFFFF');
-        pdf.text(continued ? 'AKTIVITI ALIRAN TUNAI  (SAMBUNGAN)' : 'AKTIVITI ALIRAN TUNAI', margin + 3, y + 4.7);
+        pdf.text(tableTitle + (continued ? '  (SAMBUNGAN)' : ''), margin + 3, y + 4.7);
         y += 7;
         pdf.setFillColor('#E2EEE8');
         pdf.rect(margin, y, width, 7, 'F');
@@ -396,19 +402,19 @@ function buildMonthlyStatementPdf(pdf, statement, logo) {
     }
 
     pageHeader(true);
-    if (!scoped) transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
+    if (cashflow) transactionRow([statement.from, 'Baki Awal', '', '', '', statement.opening], true);
     statement.entries.forEach((entry, index) => {
         const row = scoped ? [...entry.slice(0, 3), entry[income ? 3 : 4]] : entry;
         transactionRow(row, false, index % 2 === 1);
     });
     if (!statement.entries.length) transactionRow(['', 'Tiada transaksi untuk bulan ini.']);
-    const totals = scoped
-        ? [statement.to, income ? 'Jumlah Pendapatan' : 'Jumlah Perbelanjaan', '', income ? statement.totalReceived : statement.totalPaid]
+    const totals = friday ? ['', 'Jumlah Bulanan', statement.totalReceived]
+        : scoped ? [statement.to, income ? 'Jumlah Pendapatan' : 'Jumlah Perbelanjaan', '', income ? statement.totalReceived : statement.totalPaid]
         : [statement.to, 'Baki Akhir', '', statement.totalReceived, statement.totalPaid, statement.closing];
     transactionRow(totals, true);
 
-    const note = scoped
-        ? 'Merangkumi semua akaun tunai dan bank bagi bulan yang dipilih. Pindahan dalaman dikecualikan.'
+    const note = friday ? statement.note
+        : scoped ? 'Merangkumi semua akaun tunai dan bank bagi bulan yang dipilih. Pindahan dalaman dikecualikan.'
         : 'Baki merangkumi tunai dan semua akaun bank. Pindahan dalaman tidak mengubah jumlah baki.';
     const signatures = [
         { title: 'Disediakan oleh', values: statement.preparedBy, x: margin, align: 'left' },

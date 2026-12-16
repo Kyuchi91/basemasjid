@@ -8,12 +8,15 @@
     @php
         $money = fn ($sen) => \App\Domain\Money::decimal((int) $sen, true);
         $date = fn ($day) => \Carbon\CarbonImmutable::parse($day)->format('d/m/Y');
+        $period = $date($weeks[0]['from']).' – '.$date($weeks[array_key_last($weeks)]['to']);
+        $weekPeriod = fn ($week) => $date($week['from']).' – '.$date($week['to']);
+        $note = 'Minggu Isnin hingga Ahad, mengikut tarikh catatan dalam bulan yang dipilih.';
         $filename = 'Penyata-Kutipan-Jumaat-'.$month;
     @endphp
     <div class="book-heading no-print" lang="ms">
         <a class="btn alt" href="{{ route('transactions', ['month' => $month]) }}">Kembali ke Transaksi</a>
         <div class="book-actions">
-            <button class="btn" type="button" data-document-download="{{ $filename }}">Muat Turun PDF (A4)</button>
+            <button class="btn" type="button" data-statement-download="{{ $filename }}">Muat Turun PDF (A4)</button>
             <button class="btn alt" type="button" data-print>Cetak</button>
         </div>
     </div>
@@ -27,7 +30,7 @@
         <header class="book-heading statement-header"><div>
             <p class="sub">{{ $branding['company'] }}</p>
             <h1>Penyata Kutipan Jumaat</h1>
-            <p class="sub">{{ $date($weeks[0]['from']) }} – {{ $date($weeks[array_key_last($weeks)]['to']) }}</p>
+            <p class="sub">{{ $period }}</p>
         </div></header>
         <div class="book-table" tabindex="0" role="region" aria-label="Kutipan Jumaat mengikut minggu">
             <table>
@@ -35,12 +38,24 @@
                 <tbody>
                     @foreach ($weeks as $week)
                         <tr><th scope="row">Minggu {{ $loop->iteration }}</th>
-                            <td>{{ $date($week['from']) }} – {{ $date($week['to']) }}</td><td class="statement-amount">{{ $money($week['amount']) }}</td></tr>
+                            <td>{{ $weekPeriod($week) }}</td><td class="statement-amount">{{ $money($week['amount']) }}</td></tr>
                     @endforeach
                     <tr class="book-total"><th scope="row" colspan="2">Jumlah Bulanan</th><td class="statement-amount">{{ $money($total) }}</td></tr>
                 </tbody>
             </table>
         </div>
-        <p class="sub">Minggu Isnin hingga Ahad, mengikut tarikh catatan dalam bulan yang dipilih.</p>
+        <p class="sub">{{ $note }}</p>
     </article>
+    @include('statement-pdf-data', ['statementData' => [
+        'title' => 'Penyata Kutipan Jumaat',
+        'scope' => 'friday',
+        'period' => $period,
+        'entries' => array_map(
+            fn ($week, $index) => ['Minggu '.($index + 1), $weekPeriod($week), $money($week['amount'])],
+            $weeks,
+            array_keys($weeks),
+        ),
+        'totalReceived' => $money($total),
+        'note' => $note,
+    ]])
 @endsection

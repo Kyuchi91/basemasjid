@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Books;
+use App\Domain\GeminiConnection;
 use App\Domain\Money;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -26,7 +27,7 @@ final class AccountingController
     private function page(string $view, array $data = []): View
     {
         return view($view, $data + [
-            'branding' => DB::table('settings')->pluck('value', 'key')->all() + [
+            'branding' => DB::table('settings')->whereIn('key', ['company', 'theme', 'footer', 'workspace', 'statement_signatories'])->pluck('value', 'key')->all() + [
                 'company' => config('app.name'), 'theme' => 'sakura', 'footer' => '',
             ],
             'themes' => self::THEMES,
@@ -375,6 +376,37 @@ final class AccountingController
     public function settings(): View
     {
         return $this->page('settings');
+    }
+
+    public function aiSettings(GeminiConnection $gemini): View
+    {
+        return $this->page('ai-settings', ['configured' => $gemini->configured()]);
+    }
+
+    public function saveAiSettings(Request $request, GeminiConnection $gemini): RedirectResponse
+    {
+        $data = $request->validate([
+            'gemini_api_key' => ['required', 'string', 'max:512', 'regex:/\A[\x21-\x7E]+\z/'],
+        ], ['gemini_api_key.*' => 'Masukkan kunci API Gemini yang sah.']);
+        $gemini->save($data['gemini_api_key']);
+
+        return to_route('settings.ai')->with('status', 'Kunci API Gemini disimpan.');
+    }
+
+    public function testAiSettings(GeminiConnection $gemini): RedirectResponse
+    {
+        [$connected, $message] = $gemini->test();
+
+        return $connected
+            ? to_route('settings.ai')->with('status', $message)
+            : to_route('settings.ai')->withErrors(['gemini_api_key' => $message]);
+    }
+
+    public function clearAiSettings(GeminiConnection $gemini): RedirectResponse
+    {
+        $gemini->clear();
+
+        return to_route('settings.ai')->with('status', 'Kunci API Gemini dibuang.');
     }
 
     public function statementSignatures(): View
