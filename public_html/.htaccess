@@ -1,0 +1,28 @@
+Options -Indexes -MultiViews
+DirectoryIndex index.html index.php
+
+AddType application/manifest+json .webmanifest
+
+RewriteEngine On
+
+# Let the web server serve existing ACME challenge tokens for HTTPS renewal.
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^\.well-known/acme-challenge/[A-Za-z0-9_-]+$ - [L]
+
+# Block the application tree and hidden paths before any file handling.
+RewriteRule ^_base_admin_private(?:/|$) - [F,L,NC]
+RewriteRule (^|/)\. - [F,L]
+
+# Serve only this release's public entry point and asset types.
+RewriteRule ^app\.webmanifest$ - [L]
+RewriteRule ^(?:index\.html|index\.php|app\.js|app\.css|base\.css)$ - [L]
+RewriteRule ^workspace/(?:app|calc|config|document-output|docs|forms|i18n|images|state|utils|views|workspace|stall-pos)\.js$ - [L]
+RewriteRule ^workspace/(?:styles|document-output|stall-pos)\.css$ - [L]
+RewriteRule ^workspace/vendor/(?:jspdf-4\.2\.1|html2canvas-1\.4\.1)\.min\.js$ - [L]
+RewriteRule ^art/(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.png$ - [L]
+
+# Serve the replaceable landing page independently of Laravel.
+RewriteRule ^$ index.html [L]
+
+# Send Laravel routes to the public entry point.
+RewriteRule ^ index.php [L]

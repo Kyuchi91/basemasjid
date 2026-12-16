@@ -1,0 +1,6 @@
+# HTTP requests to the application directory are forbidden.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+RewriteEngine On
+RewriteRule ^ - [F,L]

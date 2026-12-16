@@ -1,0 +1,5 @@
+date,description,account,debit_myr,credit_myr
+2026-01-05,Owner contribution,Cash,1000.00,0.00
+2026-01-05,Owner contribution,Owner Capital,0.00,1000.00
+2026-01-06,Office supplies,Office Supplies Expense,75.00,0.00
+2026-01-06,Office supplies,Cash,0.00,75.00

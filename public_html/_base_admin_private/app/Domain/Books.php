@@ -1,0 +1,318 @@
+<?php
+
+namespace App\Domain;
+
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class Books
+{
+    public function __construct(private readonly Journal $journal) {}
+
+    public const CASH = '1000';
+    public const BANK = '1100';
+    public const RECEIVABLE = '1200';
+    public const PAYABLE = '2000';
+    public const SALES = '4000';
+    public const PURCHASES = '5000';
+    public const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'];
+
+    public static function invoiceNumber(int $id): string
+    {
+        return 'INV-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+    }
+
+    public const PAYMENT_METHODS = ['cash' => 'Cash', 'bank' => 'Bank', 'qr' => 'QR Code'];
+
+    public static function saleNumber(int $id): string
+    {
+        return 'SAL-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+    }
+
+    public static function receiptNumber(int $id): string
+    {
+        return 'RCT-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+    }
+
+    public static function paymentRules(): array
+    {
+        return [
+            'method' => ['required_without:account', 'nullable', Rule::in(array_keys(self::PAYMENT_METHODS))],
+            'account' => ['required_without:method', 'nullable', Rule::in([self::CASH, self::BANK])],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
+        ];
+    }
+
+    public static function discountRules(): array
+    {
+        return [
+            'discount_type' => ['nullable', Rule::in(['fixed', 'percent'])],
+            'discount_value' => ['required_with:discount_type', 'nullable', 'string', 'regex:'.Money::PATTERN],
+        ];
+    }
+
+    public function invoice(array $data): int
+    {
+        return DB::transaction(function () use ($data) {
+            $lines = $this->documentLines($data['items']);
+            $subtotal = $this->subtotal($lines);
+            $this->validateDocumentTotal($subtotal);
+            $discount = $this->discount($subtotal, $data);
+            $net = $subtotal - $discount;
+            $tax = isset($data['tax_basis']) ? intdiv($net * $data['tax_basis'] + 5000, 10000) : ($data['tax_amount'] ?? 0);
+            $amount = $net + $tax;
+            $this->validateDocumentTotal($amount);
+            $id = DB::table('documents')->insertGetId([
+                'request_id' => $data['request_id'],
+                'kind' => 'invoice',
+                'party' => $data['customer'],
+                'customer_phone' => $data['customer_phone'] ?? null,
+                'issued_on' => $data['issued_on'],
+                'due_on' => $data['due_on'] ?? null,
+                'amount' => $amount,
+                'tax_amount' => $tax,
+                'discount_amount' => $discount,
+            ]);
+            $this->deductStock($data['items']);
+            $this->saveDocumentLines($id, $lines);
+            $posting = $this->pair(self::RECEIVABLE, self::SALES, $net);
+            if ($tax > 0) {
+                $posting[0]['debit'] += $tax;
+                $posting[] = ['account_code' => DB::table('settings')->where('key', 'workspace_sst_account')->value('value'), 'debit' => 0, 'credit' => $tax];
+            }
+            $this->journal->post($data['issued_on'], self::invoiceNumber($id).' · '.$data['customer'], $posting, 'issue', $id);
+            return $id;
+        });
+    }
+
+    public function quickSale(array $data): int
+    {
+        return DB::transaction(function () use ($data) {
+            $day = today()->toDateString();
+            $lines = $this->documentLines($data['items']);
+            $amount = $this->subtotal($lines);
+            $this->validateDocumentTotal($amount);
+            if (isset($data['expected_total']) && (int) $data['expected_total'] !== $amount) {
+                throw ValidationException::withMessages(['expected_total' => 'Harga telah berubah. Semak jumlah baharu.']);
+            }
+            if (($data['method'] ?? null) === 'cash' && isset($data['cash_received']) && (int) $data['cash_received'] < $amount) {
+                throw ValidationException::withMessages(['cash_received' => 'Tunai diterima kurang daripada jumlah jualan.']);
+            }
+            $payment = $this->paymentDetails($data);
+            $id = DB::table('documents')->insertGetId([
+                'request_id' => $data['request_id'], 'kind' => 'sale',
+                'pos_user_id' => $data['pos_user_id'] ?? null,
+                'party' => $data['customer'] ?? 'Walk-in sale', 'issued_on' => $day, 'amount' => $amount,
+                'paid_on' => $day, ...$payment,
+            ]);
+            $this->deductStock($data['items']);
+            $this->saveDocumentLines($id, $lines);
+            $this->journal->post($day, self::saleNumber($id).' · Sale received',
+                $this->pair($payment['paid_account'], self::SALES, $amount), 'sale', $id);
+            $this->createReceipt($id, $day, $amount, $payment, ! empty($data['use_queue']));
+            return $id;
+        });
+    }
+
+    private function discount(int $subtotal, array $data): int
+    {
+        $type = $data['discount_type'] ?? null;
+        if ($type === null) {
+            return 0;
+        }
+        $value = Money::sen($data['discount_value']);
+        if ($type === 'percent' && $value > 10_000) {
+            throw ValidationException::withMessages(['discount_value' => 'The discount percentage cannot exceed 100%.']);
+        }
+        $discount = $type === 'percent' ? intdiv($subtotal * $value + 5000, 10000) : $value;
+        if ($discount >= $subtotal) {
+            throw ValidationException::withMessages(['discount_value' => 'The discount must be less than the invoice subtotal.']);
+        }
+        return $discount;
+    }
+
+    private function documentLines(array $items): array
+    {
+        $catalogIds = array_column(array_filter($items, fn ($item) => ! isset($item['name'])), 'product_id');
+        $names = $catalogIds ? DB::table('workspace_products')->whereIn('id', $catalogIds)->pluck('name', 'id') : collect();
+        return array_map(function (array $item) use ($names) {
+            $name = $item['name'] ?? $names->get($item['product_id'] ?? null);
+            return [
+                'product_name' => $name,
+                'description' => $item['description'] ?? '',
+                'quantity' => (int) $item['quantity'],
+                'unit_price' => Money::sen($item['price']),
+            ];
+        }, $items);
+    }
+
+    private function subtotal(array $lines): int
+    {
+        return array_sum(array_map(fn (array $line) => $line['quantity'] * $line['unit_price'], $lines));
+    }
+
+    private function validateDocumentTotal(int $amount): void
+    {
+        if ($amount <= 0 || $amount > 9_999_999_999) {
+            throw ValidationException::withMessages(['amount' => 'The total must be between RM0.01 and RM99,999,999.99.']);
+        }
+    }
+
+    private function saveDocumentLines(int $id, array $lines): void
+    {
+        if ($lines) {
+            DB::table('invoice_lines')->insert(array_map(fn (array $line) => ['document_id' => $id] + $line, $lines));
+        }
+    }
+
+    private function deductStock(array $items): void
+    {
+        foreach ($items as $item) {
+            if (empty($item['product_id'])) {
+                continue;
+            }
+            $qty = (int) $item['quantity'];
+            $product = DB::table('workspace_products')->where('id', $item['product_id']);
+            $changed = (clone $product)->where('track_stock', true)
+                ->where('stock', '>=', $qty)->decrement('stock', $qty);
+            if (! $changed && ! $product->where('track_stock', false)->exists()) {
+                throw ValidationException::withMessages(['items' => 'Insufficient stock for the selected product.']);
+            }
+        }
+    }
+
+    private function paymentDetails(array $data): array
+    {
+        $method = $data['method'] ?? (($data['account'] ?? self::BANK) === self::CASH ? 'cash' : 'bank');
+        return [
+            'paid_account' => $method === 'cash' ? self::CASH : self::BANK,
+            'payment_method' => $method,
+            'payment_reference' => $data['payment_reference'] ?? null,
+        ];
+    }
+
+    private function createReceipt(int $id, string $day, int $amount, array $payment, bool $useQueue = false): void
+    {
+        DB::table('customer_receipts')->insert([
+            'document_id' => $id, 'received_on' => $day, 'amount' => $amount,
+            'method' => $payment['payment_method'], 'reference' => $payment['payment_reference'],
+            ...($useQueue ? ['queue_number' => ReceiptQueue::next($day)] : []),
+        ]);
+    }
+
+    public function supplier(array $data): int
+    {
+        return DB::transaction(function () use ($data) {
+            $day = $data['issued_on'] ?? today()->toDateString();
+            $amount = Money::sen($data['amount']);
+            $id = DB::table('documents')->insertGetId([
+                'request_id' => $data['request_id'],
+                'kind' => 'supplier',
+                'party' => $data['supplier'],
+                'reference' => $data['reference'] ?? null,
+                'issued_on' => $day,
+                'amount' => $amount,
+            ]);
+            DB::table('workspace_suppliers')->insertOrIgnore([
+                'name' => $data['supplier'], 'lookup' => Str::lower($data['supplier']),
+            ]);
+            $this->journal->post($day, 'Supplier balance #'.$id.' · '.$data['supplier'],
+                $this->pair(self::PURCHASES, self::PAYABLE, $amount), 'issue', $id);
+            return $id;
+        });
+    }
+
+    public function settle(int $id, array $data): bool
+    {
+        return DB::transaction(function () use ($id, $data) {
+            $payment = $this->paymentDetails($data);
+            $changed = DB::table('documents')->where('id', $id)
+                ->whereNull('paid_on')->where('issued_on', '<=', $data['paid_on'])
+                ->update(['paid_on' => $data['paid_on'], ...$payment]);
+            $doc = DB::table('documents')->where('id', $id)->first();
+            abort_unless($doc, 404);
+            if (! $changed) {
+                if ($doc->paid_on !== null) {
+                    return false;
+                }
+                throw ValidationException::withMessages(['paid_on' => 'Payment date cannot be before the recorded date.']);
+            }
+            $invoice = $doc->kind === 'invoice';
+            $memo = $invoice ? self::invoiceNumber($id).' · Payment received' : 'Supplier balance #'.$id.' · Payment sent';
+            $lines = $invoice
+                ? $this->pair($payment['paid_account'], self::RECEIVABLE, (int) $doc->amount)
+                : $this->pair(self::PAYABLE, $payment['paid_account'], (int) $doc->amount);
+            $this->journal->post($data['paid_on'], $memo, $lines, 'payment', $id);
+            if ($invoice) {
+                $this->createReceipt($id, $data['paid_on'], (int) $doc->amount, $payment);
+            }
+            return true;
+        });
+    }
+
+    public function movement(array $data): void
+    {
+        $amount = Money::sen($data['amount']);
+        $in = $data['direction'] === 'in';
+        $lines = $in
+            ? $this->pair($data['account'], $data['category'], $amount)
+            : $this->pair($data['category'], $data['account'], $amount);
+        $this->journal->post(
+            $data['posted_on'], $data['memo'], $lines, 'movement', requestId: $data['request_id']
+        );
+    }
+
+    public function manual(array $data): void
+    {
+        $lines = array_map(fn (array $line) => [
+            'account_code' => $line['code'],
+            'debit' => Money::sen($line['debit'] ?? '0'),
+            'credit' => Money::sen($line['credit'] ?? '0'),
+        ], $data['lines']);
+        foreach ($lines as $line) {
+            if (($line['debit'] > 0) === ($line['credit'] > 0)) {
+                throw ValidationException::withMessages(['lines' => 'Enter a debit or a credit on each journal line.']);
+            }
+        }
+        if (array_sum(array_column($lines, 'debit')) !== array_sum(array_column($lines, 'credit'))) {
+            throw ValidationException::withMessages(['lines' => 'Total debits and credits must match.']);
+        }
+        $this->journal->post(
+            $data['posted_on'], $data['memo'], $lines, 'manual', requestId: $data['request_id']
+        );
+    }
+
+    private function pair(string $debit, string $credit, int $amount): array
+    {
+        return [
+            ['account_code' => $debit, 'debit' => $amount, 'credit' => 0],
+            ['account_code' => $credit, 'debit' => 0, 'credit' => $amount],
+        ];
+    }
+
+    public function reports(?string $from, string $to): Collection
+    {
+        return DB::table('journal_lines as line')
+            ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
+            ->join('accounts as account', 'account.code', '=', 'line.account_code')
+            ->where('entry.posted_on', '<=', $to)
+            ->groupBy('account.code', 'account.name', 'account.type')
+            ->orderBy('account.code')
+            ->select('account.code', 'account.name', 'account.type')
+            ->selectRaw('SUM(line.debit - line.credit) as balance')
+            ->selectRaw('SUM(CASE WHEN entry.posted_on >= ? THEN line.debit - line.credit ELSE 0 END) as activity', [$from ?? '0001-01-01'])
+            ->get();
+    }
+
+    public function journalRows()
+    {
+        return DB::table('journal_lines as line')
+            ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
+            ->join('accounts as account', 'account.code', '=', 'line.account_code')
+            ->orderByDesc('entry.posted_on')->orderByDesc('entry.id')->orderBy('line.id')
+            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'account.code', 'account.name', 'line.debit', 'line.credit');
+    }
+}

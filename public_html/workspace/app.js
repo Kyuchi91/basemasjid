@@ -1,0 +1,371 @@
+function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    paint();
+}
+
+const formattedPayment = (id, earliest, number) => modal('Record payment',
+    `<label>Payment date<input id="paid-day" type="date" min="${earliest}" max="${S.today}" value="${S.today}" required></label>
+    ${paymentFields('bank')}`, 'Record full payment', async () => {
+        if (!validDialog()) return false;
+        await saveRecord('payment', { id, paid_on: at('paid-day'), ...paymentInput() }, 'Payment recorded.');
+        if (number) opendoc(number);
+    });
+
+function purchaseForm(fromLauncher = false) {
+    const request_id = crypto.randomUUID();
+    modal('New purchase', `<label>Supplier<input id="f1" list="purchase-suppliers" maxlength="160" autocomplete="off"></label>
+        <datalist id="purchase-suppliers">${S.suppliers.map(supplier => `<option value="${esc(supplier.name)}">`).join('')}</datalist>
+        <label>Reference number (optional)<input id="reference" maxlength="120"></label>
+        <div class="pl"><b>Items (optional)</b><div id="pi">${prow()}</div><button type="button" class="btn alt sm" id="padd">+ Add item</button></div>
+        <label>Category<select id="f4">${S.categories.map(c => `<option value="${esc(c)}" ${c === 'Other' ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <label>Total amount (MYR)<input id="f2" type="number" min="0.01" step="0.01" placeholder="0.00"></label>
+        <div class="fg"><label>Recurring commitment<select id="purchase-frequency">
+          <option value="">None</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option>
+        </select></label><label id="next-due-label" hidden>Next due date<input id="purchase-next-due" type="date" min="${S.today}" disabled></label></div>`,
+    'Add purchase', () => validDialog() && saveRecord('purchase', {
+        supplier: at('f1'), reference: at('reference'), amount: at('f2'), category: at('f4'), request_id,
+        frequency: at('purchase-frequency') || null, next_due: at('purchase-next-due') || null,
+        items: [...document.querySelectorAll('#pi .pn')].map(i => i.value.trim()).filter(Boolean)
+    }, 'Purchase added.'), { list: fromLauncher ? ['#purchases', 'View purchases'] : null });
+    $('#purchase-frequency').onchange = () => {
+        const enabled = !!at('purchase-frequency');
+        $('#next-due-label').hidden = !enabled;
+        $('#purchase-next-due').disabled = !enabled;
+        $('#purchase-next-due').required = enabled;
+        if (!enabled) $('#purchase-next-due').value = '';
+    };
+}
+
+function purchaseCategoryForm() {
+    modal('Add category', '<label>Category name<input id="category-name" maxlength="40" required></label>',
+        'Save category', () => saveRecord('purchase-category', { name: at('category-name') }, 'Category saved.'));
+}
+
+function supplierForm() {
+    modal('Add supplier', `<label>Supplier name<input id="supplier-name" maxlength="160" required></label>
+        <label>Phone (optional)<input id="supplier-phone" type="tel" maxlength="40"></label>
+        <label>Email (optional)<input id="supplier-email" type="email"></label>`,
+        'Save supplier', () => saveRecord('supplier', {
+            name: at('supplier-name'), phone: at('supplier-phone'), email: at('supplier-email')
+        }, 'Supplier saved.'));
+}
+
+function employeeForm() {
+    modal('New employee', `<label>Name<input id="en" maxlength="160"></label>
+        <label>Position<input id="ep" maxlength="160"></label>
+        <label>Start date<input id="employee-start" type="date" max="${S.today}" value="${S.today}"></label>
+        <label>Pay type<select id="et"><option value="M">Monthly salary</option><option value="D">Daily wage</option></select></label>
+        <label>Salary or daily rate (MYR)<input id="es" type="number" min="0.01" step="0.01"></label>
+        <label class="chk"><input type="checkbox" id="est" checked> Include EPF, SOCSO and EIS estimates</label>`,
+        'Add employee', () => saveRecord('employee', {
+            name: at('en'), position: at('ep'), pay_type: at('et'), rate: at('es'),
+            started_on: at('employee-start'), contributions: $('#est').checked
+        }, 'Employee added.'));
+}
+
+function customerForm() {
+    modal('New customer', `<label>Name<input id="cn" maxlength="160"></label><label>Email<input id="ce" type="email"></label>
+        <label>Contact number<input id="cp" type="tel"></label><label>Address<input id="ca"></label>
+        <label>BRN (optional)<input id="cb"></label><label>TIN (optional)<input id="ct"></label>
+        <div class="pl"><b>Avatar</b><div class="avrow"><span id="avp">${avitem(AVS[0])}</span>
+        <select id="cav" aria-label="Avatar">${AVS.map(k => `<option value="${k}">${AVN[k]}</option>`).join('')}</select></div></div>`,
+    'Add customer', () => saveRecord('customer', {
+        name: at('cn'), email: at('ce'), phone: at('cp'), address: at('ca'),
+        brn: at('cb'), tin: at('ct'), avatar: at('cav')
+    }, 'Customer added.'));
+}
+
+function documentForm(kind, fromLauncher = false) {
+    const quote = kind === 'quote';
+    const requestId = crypto.randomUUID();
+    const title = quote ? 'New quotation' : 'New invoice';
+    modal(title, `<label>Customer<input id="document-customer" list="document-customers" maxlength="160" autocomplete="off" required></label>
+      <datalist id="document-customers">${S.cust.map(c => `<option value="${esc(c[0])}">`).join('')}</datalist>
+      ${customerPhoneField()}
+      ${quote ? '' : `<div class="fg">
+        <label>Invoice date<input id="invoice-day" type="date" max="${S.today}" value="${S.today}" required></label>
+        <label>Due date (optional)<input id="invoice-due" type="date" min="${S.today}"></label>
+      </div>`}
+      <div id="document-lines">${documentLine(kind)}</div>
+      <button type="button" class="btn alt sm" id="add-document-line">Add line</button>
+      ${quote ? '' : discountFields()}
+      ${totals(quote ? 'qt' : 'invoice-total')}`, quote ? 'Create quotation' : 'Issue invoice', async () => {
+        if (!validDialog()) return false;
+        const items = collectLines($('#document-lines'));
+        const customer = at('document-customer');
+        const customer_phone = at('document-phone');
+        const result = quote
+            ? await saveRecord('quote', { customer, customer_phone, request_id: requestId, items: items.map(({ product_id, ...line }) => ({id: product_id, ...line})) }, 'Quotation created.')
+            : await requestWorkspace($('meta[name=invoice-url]').content, {
+                request_id: requestId, customer, customer_phone, issued_on: at('invoice-day'),
+                due_on: at('invoice-due') || null, items, ...discountInput()
+            });
+        if (!quote) {
+            S.report = null;
+            await loadWorkspace();
+            toast('Invoice issued.');
+        }
+        S.filter = 'All';
+        location.hash = document.documentElement.dataset.workspaceView === 'mobile' ? (quote ? '#quotations' : '#invoices') : '#orders';
+        render();
+        opendoc(result.number);
+    }, { list: fromLauncher ? (quote ? ['#quotations', 'View quotations'] : ['#invoices', 'View invoices']) : null });
+
+    let suggestedPhone = '';
+    $('#document-customer').addEventListener('input', () => {
+        const phone = $('#document-phone');
+        if (phone.value !== suggestedPhone) return;
+        suggestedPhone = findCustomer(at('document-customer'))?.[5] ?? '';
+        phone.value = suggestedPhone;
+    });
+    const update = connectLines($('#document-lines'), $('#add-document-line'), kind,
+        subtotal => updateTotals(quote ? '#qt' : '#invoice-total', subtotal, quote ? Number(S.tpl.q.sst) : 0));
+    if (!quote) {
+        $('#invoice-day').oninput = () => { $('#invoice-due').min = at('invoice-day'); };
+        $('#discount-type').onchange = update;
+        $('#discount-value').oninput = update;
+    }
+}
+
+function convertQuotation(order) {
+    $('#ddlg').close();
+    const subtotal = order.items.reduce((sum, line) => sum + Math.round(line.price * 100) * line.quantity, 0);
+    modal('Convert to invoice', `<p>${esc(order.number)} · ${esc(order.party)}</p>
+      ${customerPhoneField(order.customer_phone ?? findCustomer(order.party)?.[5])}
+      ${discountFields()}${totals('conversion-total')}`, 'Issue invoice', async () => {
+        if (!validDialog()) return false;
+        const result = await saveRecord('invoice', { id: order.id, customer_phone: at('document-phone'), ...discountInput() }, 'Invoice issued.');
+        S.filter = 'All';
+        render();
+        opendoc(result.number);
+    });
+    const update = () => updateTotals('#conversion-total', subtotal, Number(S.tpl.i.sst));
+    $('#discount-type').onchange = update;
+    $('#discount-value').oninput = update;
+    update();
+}
+
+function quickSaleForm() {
+    if (!S.quickSaleCustom && !S.prod.some(productAvailable)) {
+        toast('Add an in-stock product before recording a sale.');
+        return;
+    }
+    const requestId = crypto.randomUUID();
+    let totalCents = 0;
+    modal('Quick Sale', `<div id="quick-lines">${documentLine('sale')}</div>
+      <button type="button" class="btn alt sm" id="quick-add">${S.quickSaleCustom ? 'Add line' : 'Add product'}</button>
+      <div class="row quick-sale-total"><b>Total</b><b id="quick-total">RM0.00</b></div>
+      ${paymentFields('cash')}
+      ${S.receiptQueueEnabled ? '<label class="chk"><input type="checkbox" id="quick-use-queue"> <span>Add queue number</span></label>' : ''}
+      <details><summary>Customer (optional)</summary><label>Customer name<input id="quick-customer" maxlength="160"></label></details>`, 'Save sale', async () => {
+        if (!validDialog()) return false;
+        const items = collectLines($('#quick-lines')).map(({product_id, quantity, name, price}) =>
+            product_id ? {product_id, quantity, ...(price === undefined ? {} : {unit_price:Math.round(Number(price) * 100)})}
+                : {name, price, quantity});
+        const result = await saveRecord('quick-sale', {
+            request_id: requestId,
+            customer: at('quick-customer') || null, items, expected_total: totalCents,
+            use_queue: Boolean($('#quick-use-queue')?.checked), ...paymentInput()
+        }, 'Sale saved.');
+        $('#dlg').close();
+        openReceipt(result.receipt_number);
+    }, { fullScreen: true });
+    connectLines($('#quick-lines'), $('#quick-add'), 'sale', sum => {
+        totalCents = sum;
+        $('#quick-total').textContent = money(sum / 100);
+    });
+}
+
+function productForm(id) {
+    const p = S.prod.find(row => row[6] === id);
+    PIMG = p?.[4] || null;
+    modal(p ? 'Edit product' : 'Add product', `<label>Name<input id="f1" maxlength="160" value="${esc(p?.[0])}"></label>
+        <label>Price (MYR)<input id="f2" type="number" min="0.01" step="0.01" value="${p?.[1] ?? ''}"></label>
+        <label class="chk"><input type="checkbox" id="track-product-stock" ${!p || productTracksStock(p) ? 'checked' : ''}> <span>Deduct stock when sold</span></label>
+        <label>Stock<input id="f3" type="number" min="0" value="${p?.[2] ?? 10}"></label>
+        <label class="chk"><input type="checkbox" id="pos-variable-price" ${p?.[8] ? 'checked' : ''}> <span>Allow price changes at checkout</span></label>
+        <label>Description (optional)<input id="fd" value="${esc(p?.[5])}"></label>
+        <div class="pl"><b>Product image</b><div class="avrow"><span id="pip" class="pip">${PIMG ? `<img src="${PIMG}" alt="">` : '🌱'}</span>
+        <span><label class="btn alt up" style="display:inline-block;margin:0">Choose image<input class="vh" id="pimgIn" type="file" accept="image/*"></label>
+        <button type="button" class="btn alt sm" id="pimgRm">Remove</button></span></div></div>`,
+        p ? 'Save product' : 'Add product', async () => {
+            await saveRecord('product', { id: p?.[6], name: at('f1'), price: at('f2'),
+                stock: at('f3'), track_stock: $('#track-product-stock').checked,
+                pos_variable_price: $('#pos-variable-price').checked, description: at('fd'), image: PIMG }, 'Product saved.');
+            location.hash = '#products';
+        });
+}
+
+function showNotifications() {
+    const rows = [];
+    if (S.notify.email) {
+        rows.push(...S.sales.slice(0, 5).map(row =>
+            `<li>${esc(row.number)} · ${esc(row.party)} · ${money(row.amount)}</li>`));
+    }
+    if (S.notify.push) {
+        rows.push(...S.buy.filter(row => row[6] === 'Pending').slice(0, 5).map(row =>
+            `<li>${esc(row[1])} · ${money(row[5])} · ${t('Unpaid')}</li>`));
+    }
+    modal('Notifications', rows.length ? '<ul>' + rows.join('') + '</ul>' : '<p>You’re all caught up</p>', 'Done', () => {});
+}
+
+document.addEventListener('click', e => {
+    const receipt = e.target.closest('a[data-receipt]');
+    if (receipt && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && openReceipt(receipt.dataset.receipt)) {
+        e.preventDefault();
+        return;
+    }
+    const button = e.target.closest('button');
+    if (!button) return;
+    const d = button.dataset;
+    if (d.close !== undefined) return $('#dlg').close();
+    if (d.dclose !== undefined) return $('#ddlg').close();
+    if (d.l) { setLang(d.l); return; }
+    if (!workspaceReady || button.disabled) return;
+    if (d.formList) {
+        $('#dlg').close();
+        location.hash = d.formList;
+        return;
+    }
+    if (d.sr) {
+        const other = d.sr === 'rev' ? 'cost' : 'rev';
+        if (!S.show[d.sr] || S.show[other]) { S.show[d.sr] = S.show[d.sr] ? 0 : 1; render(); }
+        return;
+    }
+    if (d.r) { S.range = d.r; render(); return; }
+    if (d.f) { S.filter = d.f; render(); return; }
+    if (d.theme && THEMES[d.theme]) { setTheme(d.theme); render(); return; }
+    if (d.tstyle) { S.tpl[S.pk].style = d.tstyle; render(); return; }
+    if (d.tacc) { S.tpl[S.pk].accent = d.tacc; render(); return; }
+    if (d.pk) { S.pk = d.pk; render(); return; }
+    if (d.doc) return opendoc(d.doc);
+    if (d.pv) { S.pm = d.pv; render(); return; }
+    if (d.rv) { S.rp.v = d.rv; render(); return; }
+    if (d.rk && d.rk !== S.rp.k) {
+        const today = S.today;
+        S.rp = { k: d.rk, v: { d: today, m: today.slice(0, 7), y: today.slice(0, 4) }[d.rk] };
+        render();
+        return;
+    }
+    if (d.logo) { LOGO = null; paint(); refreshPrev(); return; }
+    if (d.removePaymentQr !== undefined) { S.paymentQrDraft = null; render(); return; }
+    if (d.removeReceiptPrintLogo !== undefined) { S.receiptPrintLogoDraft = null; render(); return; }
+    if (d.pay) {
+        const purchase = S.buy.find(b => b[0] === d.pay)?.[7];
+        if (purchase) formattedPayment(purchase.id, purchase.day);
+        return;
+    }
+    if (d.invoicePay) {
+        const order = S.txs.find(row => row[0] === d.invoicePay)?.[6];
+        if (order) {
+            $('#ddlg').close();
+            formattedPayment(order.id, order.day, order.number);
+        }
+        return;
+    }
+    if (d.issue) {
+        const order = S.txs.find(row => row[0] === d.issue)?.[6];
+        if (order) convertQuotation(order);
+        return;
+    }
+    if (d.commitmentRecord) {
+        const commitment = S.commitments.find(row => row.id === Number(d.commitmentRecord));
+        if (commitment) modal('Record recurring purchase',
+            `<p>${esc(commitment.supplier)} · ${money(commitment.amount)} · ${displayDate(commitment.next_due)}</p>`,
+            'Record purchase', () => saveRecord('commitment-record', { id: commitment.id, due: commitment.next_due }, 'Purchase recorded.'));
+        return;
+    }
+    if (d.commitmentStop) return modal('Stop recurring commitment', '<p>Stop future occurrences of this commitment?</p>',
+        'Stop commitment', () => saveRecord('commitment-stop', { id: Number(d.commitmentStop) }, 'Commitment stopped.'));
+    if (d.product) return productForm(Number(d.product));
+    if (d.rm) {
+        return modal('Archive employee', '<p>Keep past payroll records and stop future calculations for this employee.</p>',
+            'Archive', () => saveRecord('staff-update', { id: Number(d.rm), archive: true }, 'Employee archived.'));
+    }
+    if (d.dx) return postRecord('day-update', { id: Number(d.dx), remove: true }, 'Work day removed.');
+    switch (d.act) {
+        case 'wday': {
+            const day = at('wdate');
+            button.disabled = true;
+            return saveRecord('day', { staff_id: Number(at('wemp')), day, amount: at('wamt') }, 'Work day added.')
+                .then(() => { S.pm = day.slice(0, 7); render(); })
+                .catch(error => toast(error.message))
+                .finally(() => { button.disabled = false; });
+        }
+        case 'print': return window.print();
+        case 'buy': return purchaseForm(d.launcher !== undefined);
+        case 'purchase-category': return purchaseCategoryForm();
+        case 'supplier': return supplierForm();
+        case 'emp': return employeeForm();
+        case 'cust': return customerForm();
+        case 'new-invoice': return documentForm('invoice', d.launcher !== undefined);
+        case 'quick-sale': return quickSaleForm();
+        case 'mobile-notifications': return showNotifications();
+        case 'quote': return documentForm('quote', d.launcher !== undefined);
+        case 'prod': return productForm();
+        case 'settings': return saveSettings();
+    }
+});
+
+document.addEventListener('input', event => {
+    if (!event.target.matches('[data-transaction-search]')) return;
+    const term = event.target.value.trim().toLowerCase();
+    let visible = false;
+    for (const row of document.querySelectorAll('#view [data-transaction-row], #view [data-receipt-row]')) {
+        const search = row.dataset.transactionRow ?? row.dataset.receiptRow;
+        row.hidden = !search.includes(term);
+        visible ||= !row.hidden;
+    }
+    $('#transaction-empty').hidden = visible;
+});
+
+document.addEventListener('change', e => {
+    const field = e.target;
+    if (field.id === 'report-date' && field.value && field.validity.valid) {
+        S.rp.v = field.value;
+        render();
+        return;
+    }
+    if (field.id === 'default-language') S.settingsLanguage = field.value;
+    if (field.id === 'receipt-paper-width') S.receiptPaperWidthDraft = field.value;
+    if (field.id === 'receipt-queue-enabled') S.receiptQueueEnabledDraft = field.checked;
+    if (field.id === 'quick-sale-custom') S.quickSaleCustomDraft = field.checked;
+    if (field.dataset.n) S.notify[field.dataset.n] = field.checked;
+    if (field.dataset.tp && field.type === 'checkbox') {
+        S.tpl[S.pk][field.dataset.tp] = field.checked;
+        refreshPrev();
+    }
+    if (field.id === 'logoIn') setLogo(field.files[0]);
+    if (field.id === 'payment-qr-file') setSettingsImage(field, 'paymentQrDraft');
+    if (field.id === 'receipt-print-logo-file') setSettingsImage(field, 'receiptPrintLogoDraft');
+    if (field.id === 'pimgIn') setPImg(field.files[0]);
+    if (field.id === 'wemp') $('#wamt').value = field.selectedOptions[0]?.dataset.rate || 0;
+    if (field.dataset.st) postRecord('staff-update', { id: Number(field.dataset.st), contributions: field.checked }, 'Payroll preference saved.');
+    if (field.dataset.da) postRecord('day-update', { id: Number(field.dataset.da), amount: field.value }, 'Work day updated.');
+    if (field.id === 'budgetIn' && field.value !== '' && field.validity.valid) S.budget = Number(field.value);
+});
+
+$('#menu').onclick = () => $('#side').classList.add('open');
+$('#scrim').onclick = () => $('#side').classList.remove('open');
+$('#bell').onclick = () => { if (workspaceReady) showNotifications(); };
+
+window.addEventListener('hashchange', () => {
+    render();
+    if (document.documentElement.dataset.workspaceView === 'mobile') window.scrollTo(0, 0);
+});
+
+async function startWorkspace() {
+    workspaceReady = false;
+    $('#view').innerHTML = `<p class="workspace-loading" role="status">${t('Loading the workspace…')}</p>`;
+    try {
+        await loadWorkspace(true);
+        workspaceReady = true;
+        render();
+    } catch (error) {
+        workspaceReady = false;
+        $('#view').innerHTML = `<p role="alert">${esc(error.message)}</p><button class="btn" id="retry-workspace">Retry</button>`;
+        $('#retry-workspace').onclick = startWorkspace;
+        tr($('#view'));
+    }
+}
+startWorkspace();

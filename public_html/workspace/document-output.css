@@ -1,0 +1,87 @@
+/* Receipt width leaves room for the unprintable edges of an 80 mm roll. */
+.thermal-receipt {
+    box-sizing: border-box;
+    width: 72mm;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 2mm 0;
+    background: #fff;
+    color: #111;
+    font: 12px/1.45 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+}
+.thermal-receipt .receipt-heading { text-align: center; margin-bottom: 10px; }
+.thermal-receipt .receipt-logo { display: block; width: 26mm; height: 15mm; object-fit: contain; margin: 0 auto 5px; }
+.thermal-receipt .receipt-heading h2 { margin: 0 0 4px; font-size: 15px; }
+.thermal-receipt p { margin: 0; }
+.thermal-receipt dl { margin: 0; }
+.thermal-receipt dl > div, .thermal-receipt .receipt-line-total {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+}
+.thermal-receipt dd { margin: 0; text-align: right; }
+.thermal-receipt a { color: inherit; }
+.thermal-receipt .receipt-lines, .thermal-receipt .receipt-totals {
+    border-top: 1px dashed #333;
+    margin-top: 8px;
+    padding-top: 6px;
+}
+.thermal-receipt .receipt-item { padding: 3px 0; break-inside: avoid; }
+.thermal-receipt .receipt-line-total > :last-child { text-align: right; }
+.thermal-receipt .receipt-grand-total { font-size: 14px; font-weight: 800; }
+#pdoc.roll-stage, .pdf-stage { display: block; position: fixed; left: -10000px; top: 0; background: #fff; }
+#pdoc.roll-stage { width: var(--receipt-print-width, 72mm); }
+#pdoc.roll-stage.roll-58 { --receipt-print-width: 48mm; }
+.roll-58 .thermal-receipt { font: 11px/1.35 ui-monospace, "DejaVu Sans Mono", Consolas, monospace; }
+.roll-58 .receipt-heading h2, .roll-58 .receipt-grand-total { font-size: 12px; }
+.roll-58 .receipt-logo { width: 20mm; height: 12mm; }
+.roll-58 .thermal-receipt dl > div, .roll-58 .thermal-receipt .receipt-line-total { gap: 4px; }
+.thermal-receipt .receipt-queue { border-block: 1px dashed #333; text-align: center; padding: 5px 0; margin: 0 0 8px; }
+.receipt-queue strong { display: block; font-size: 1.8em; line-height: 1.15; }
+.pdf-stage { width: 182mm; }
+.pdf-stage .doc, .pdf-stage .book-invoice {
+    width: 100%; max-width: none; margin: 0; border: 0; box-shadow: none; color: #111; background: #fff;
+}
+.pdf-stage .doc .bd { background: #fce2dd; }
+@media print {
+    .pdf-stage { display: none !important; }
+    body.pdoc > .book-shell { display: none !important; }
+    body.pdoc #pdoc.roll-stage { position: static; width: var(--receipt-print-width, 72mm); }
+    #pdoc .thermal-receipt { max-width: 100%; }
+    #pdoc .thermal-receipt a { text-decoration: none; }
+    #pdoc .thermal-receipt .receipt-logo { filter: grayscale(1); }
+}
+
+.receipt-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.receipt-image-stage {
+    position: fixed;
+    left: -10000px;
+    top: 0;
+    box-sizing: border-box;
+    width: 80mm;
+    padding: 4mm;
+    background: #fff;
+}
+.btn[aria-busy="true"] { position: relative; }
+.btn[aria-busy="true"]::after, .workspace-loading::after {
+    content: '';
+    display: inline-block;
+    width: .75em;
+    height: .75em;
+    margin-inline-start: .5em;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    vertical-align: -.05em;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .btn[aria-busy="true"]::after, .workspace-loading::after {
+        animation: workspace-spinner .8s linear infinite;
+    }
+    @keyframes workspace-spinner { to { transform: rotate(360deg); } }
+}
+@media print {
+    .receipt-image-stage { display: none !important; }
+    #pdoc .book-invoice { box-shadow: none; }
+}

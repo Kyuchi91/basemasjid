@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Base Admin Accounting</title>
+    <link rel="manifest" href="/app.webmanifest">
+    <link rel="icon" type="image/png" sizes="192x192" href="/art/launcher-192.png">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px;
+            display: grid;
+            grid-template-rows: 1fr auto;
+            gap: 24px;
+            place-items: center;
+            background: #e4eefa;
+            color: #14305a;
+            font: 16px/1.5 system-ui, sans-serif;
+        }
+        main {
+            width: min(100%, 440px);
+            padding: clamp(28px, 8vw, 48px);
+            border: 2px solid #1b3556;
+            border-radius: 4px;
+            box-shadow: 5px 5px 0 #1b3556;
+            background: #eef5fc;
+            text-align: center;
+        }
+        img { image-rendering: pixelated; }
+        h1 { margin: 12px 0 24px; line-height: 1.15; }
+        main a {
+            display: inline-block;
+            border: 2px solid #1b3556;
+            border-radius: 4px;
+            padding: 10px 20px;
+            background: #f08c80;
+            color: inherit;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        footer { text-align: center; font-size: 14px; }
+        footer a { color: inherit; font-weight: 700; }
+        a:focus-visible { outline: 2px solid #1b3556; outline-offset: 4px; }
+    </style>
+</head>
+<body>
+    <main>
+        <img src="/art/castle.png" width="72" height="72" alt="">
+        <h1>Base Admin Accounting</h1>
+        <a href="/admin/login">Log in</a>
+    </main>
+    <footer lang="ms">Untuk hari kerja yang sibuk, hasil usaha <a href="https://www.temankomputer.my">Teman Komputer</a>.</footer>
+</body>
+</html>
