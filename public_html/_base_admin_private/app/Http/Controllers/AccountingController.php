@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\AnnualTreasuryReport;
 use App\Domain\Books;
 use App\Domain\GeminiConnection;
 use App\Domain\Money;
 use App\Domain\StatementPdf;
 use App\Domain\TreasuryCategories;
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -354,28 +354,20 @@ final class AccountingController
         $month = $period->format('Y-m');
         $lastDay = $period->endOfMonth()->startOfDay();
         $daily = $this->books->fridayCollections($period->toDateString(), $lastDay->toDateString());
-        $weeks = [];
-        for ($start = $period; $start->lte($lastDay); $start = $end->addDay()) {
-            $end = $start->endOfWeek(CarbonInterface::SUNDAY)->startOfDay()->min($lastDay);
-            $from = $start->toDateString();
-            $to = $end->toDateString();
-            $amount = (int) $daily->whereBetween('posted_on', [$from, $to])->sum('amount');
-            $weeks[] = compact('from', 'to', 'amount');
-        }
+        $weeks = Books::fridayWeeks($period, $daily);
         $total = (int) $daily->sum('amount');
 
         return $this->statementPage($request, 'friday-statement', compact('month', 'weeks', 'total'),
             StatementPdf::friday($month, $weeks, $total));
     }
 
-    public function annualStatement(Request $request): JsonResponse
+    public function annualStatement(Request $request, AnnualTreasuryReport $reports): View|JsonResponse
     {
-        $year = $request->validate(['year' => ['required', 'string', 'regex:/\A(?!0000)[0-9]{4}\z/']])['year'];
-        $from = $year.'-01-01';
-        $to = $year.'-12-31';
-        $pdf = StatementPdf::annual($year, $from, $to, $this->books->reports($from, $to));
+        $year = Validator::make(['year' => $request->query('year', today()->format('Y'))], [
+            'year' => ['required', 'string', 'regex:/\A(?!0000)[0-9]{4}\z/'],
+        ])->validate()['year'];
 
-        return $this->statementJson(StatementPdf::branded($pdf, $this->branding()));
+        return $this->statementPage($request, 'annual-statement', compact('year'), $reports->statement($year));
     }
 
     private function statementPage(Request $request, string $view, array $data, array $pdf): View|JsonResponse

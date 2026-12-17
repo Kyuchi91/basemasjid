@@ -2,6 +2,8 @@
 
 namespace App\Domain;
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -548,8 +550,8 @@ final class Books
                 $entry = clone $cashLines->first();
                 $internalTransfer = $lines->count() === $cashLines->count();
                 $entry->accounts = $cashLines->values();
-                $entry->categories = $entry->category_name
-                    ?? $lines->whereNotIn('account_code', $cashCodes)->pluck('account_name')->unique()->implode(', ');
+                $entry->ledger_categories = $lines->whereNotIn('account_code', $cashCodes)->pluck('account_name')->unique()->implode(', ');
+                $entry->categories = $entry->category_name ?? $entry->ledger_categories;
                 $entry->received = $internalTransfer ? 0 : (int) $cashLines->sum('received');
                 $entry->paid = $internalTransfer ? 0 : (int) $cashLines->sum('paid');
                 $entry->method = $internalTransfer ? 'Pindahan dalaman' : self::activityMethod($entry);
@@ -588,6 +590,21 @@ final class Books
             ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name as account_name', 'treasury_category.name as category_name',
                 'doc.id as document_id', 'doc.kind as document_kind')
             ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid');
+    }
+
+    public static function fridayWeeks(CarbonImmutable $month, Collection $daily): array
+    {
+        $lastDay = $month->endOfMonth()->startOfDay();
+        $weeks = [];
+        for ($start = $month->startOfMonth(); $start->lte($lastDay); $start = $end->addDay()) {
+            $end = $start->endOfWeek(CarbonInterface::SUNDAY)->startOfDay()->min($lastDay);
+            $from = $start->toDateString();
+            $to = $end->toDateString();
+            $amount = (int) $daily->whereBetween('posted_on', [$from, $to])->sum('amount');
+            $weeks[] = compact('from', 'to', 'amount');
+        }
+
+        return $weeks;
     }
 
     public function fridayCollections(string $from, string $to): Collection

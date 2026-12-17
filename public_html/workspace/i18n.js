@@ -226,3 +226,5 @@ Object.assign(MS, {
     'Transaction updated.': 'Transaksi dikemas kini.',
     'Transaction deleted.': 'Transaksi dipadam.',
 });
+
+MS['Annual statements'] = 'Penyata Tahunan';

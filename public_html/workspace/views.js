@@ -11,12 +11,14 @@ const sr = (label, value, cls = '') => `<tr class="${cls}"><td>${esc(label)}</td
 function rctl() {
     const p = S.rp, annual = p.k === 'y', daily = p.k === 'd';
     const statementMonth = encodeURIComponent((annual ? S.today : p.v).slice(0, 7));
+    const statementYear = encodeURIComponent(p.v.slice(0, 4));
     const choices = annual ? [...new Set(periods().map(m => m.slice(0, 4)))].map(y => [y, y]) : periods().map(m => [m, monthLabel(m)]);
     return `<div class="toolbar no-print"><h1>Reports</h1>
         <div class="seg" role="group" aria-label="Report period" style="margin-left:auto">
         ${Object.entries({ d: 'Daily', m: 'Monthly', y: 'Yearly' }).map(([key, label]) =>
             `<button data-rk="${key}" class="${p.k === key ? 'on' : ''}" aria-pressed="${p.k === key}">${label}</button>`).join('')}</div>
         ${daily ? `<input type="date" class="rs" id="report-date" aria-label="Report date" value="${esc(p.v)}" max="${S.today}">` : ddHTML(choices, p.v, 'data-rv')}
+        <a class="btn alt" href="/admin/reports/annual-statement?year=${statementYear}">Annual statements</a>
         <a class="btn alt" href="${MONTHLY_STATEMENT_URL}?month=${statementMonth}">Monthly statement</a>
         <a class="btn alt" href="${FRIDAY_STATEMENT_URL}?month=${statementMonth}">Friday collection statement</a>
         <button class="btn" data-act="print" ${S.report?.key === reportBounds().join('') && !S.report.error ? '' : 'disabled'}>Print / Save PDF</button></div>`;

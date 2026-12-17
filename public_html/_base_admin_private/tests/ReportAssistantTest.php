@@ -54,7 +54,7 @@ final class ReportAssistantTest extends TestCase
             ->assertJsonPath('documents.2.url', null)
             ->assertJsonPath('documents.3.url', null)
             ->assertJsonPath('documents.4.url', '/admin/reports/expense-statement?month=2025-06')
-            ->assertJsonPath('documents.5.url', '/admin#reports?year=2024')
+            ->assertJsonPath('documents.5.url', '/admin/reports/annual-statement?year=2024')
             ->assertJsonPath('documents.6.url', null)
             ->assertJsonPath('documents.0.pdf_url', '/admin/reports/monthly-statement?month=2024-08')
             ->assertJsonPath('documents.1.pdf_url', '/admin/reports/friday-collections?month=2024-08')

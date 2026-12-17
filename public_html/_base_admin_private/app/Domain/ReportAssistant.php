@@ -16,7 +16,7 @@ final class ReportAssistant
         'income' => ['Penyata Pendapatan', 'reports.income-statement'],
         'expense' => ['Penyata Perbelanjaan', 'reports.expense-statement'],
         'friday' => ['Penyata Kutipan Jumaat', 'reports.friday-statement'],
-        'annual' => ['Laporan Tahunan', 'home'],
+        'annual' => ['Laporan Tahunan', 'reports.annual-statement'],
     ];
 
     private const MAX_PERIODS = 24;
@@ -111,15 +111,13 @@ final class ReportAssistant
             $url = null;
             if ($exists) {
                 $url = $annual
-                    ? route($route, absolute: false).'#reports?year='.$period
+                    ? route($route, ['year' => $period], absolute: false)
                     : route($route, ['month' => $period], absolute: false);
             }
             $documents[] = [
                 'label' => $label.' · '.($annual ? $period : $start->locale('ms')->translatedFormat('F Y')),
                 'url' => $url,
-                'pdf_url' => $exists && $annual
-                    ? route('reports.annual-statement', ['year' => $period], absolute: false)
-                    : $url,
+                'pdf_url' => $url,
             ];
         }
 

@@ -101,3 +101,12 @@
 .statement-signature-fields fieldset { border: 1px solid var(--grid); border-radius: 4px; min-width: 0; padding: 12px; }
 .statement-signature-fields legend { padding: 0 5px; font-weight: 800; }
 .statement-signature-fields label { display: block; margin-bottom: 10px; }
+
+.annual-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.annual-heading .book-fields{margin:0}
+.annual-heading input{width:7em}
+.annual-report{display:grid;gap:10px}
+.annual-report .book-heading{margin-bottom:0}
+.annual-table th:not(:first-child),.annual-table td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.annual-table th:first-child{min-width:10em}
+.annual-table tfoot{background:var(--head);border-top:1px solid var(--line)}
