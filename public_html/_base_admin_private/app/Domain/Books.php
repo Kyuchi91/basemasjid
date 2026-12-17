@@ -306,6 +306,19 @@ final class Books
     {
         return DB::transaction(function () use ($kind, $data) {
             $income = $kind === 'receipt';
+            $categoryId = $data['category_id'] ?? null;
+            $category = null;
+            if ($categoryId !== null) {
+                $category = TreasuryCategories::query()->where('treasury_categories.id', $categoryId)
+                    ->where('accounts.type', $income ? 'income' : 'expense')
+                    ->first(['treasury_categories.name', 'treasury_categories.account_code']);
+                if ($category === null) {
+                    throw ValidationException::withMessages(['category_id' => 'Pilih kategori yang sepadan dengan jenis transaksi.']);
+                }
+            }
+
+            $ledgerAccount = $category->account_code ?? $data['category'];
+            $purpose = $data['purpose'] ?? $category->name;
             $day = $data['day'];
             $amount = Money::sen($data['amount']);
             $payment = $this->paymentDetails($data);
@@ -319,12 +332,16 @@ final class Books
             }
 
             if ($created) {
+                if ($categoryId !== null) {
+                    DB::table('document_treasury_categories')->insert(['document_id' => $id, 'category_id' => $categoryId]);
+                }
+
                 $this->saveDocumentLines($id, [[
-                    'description' => $data['purpose'], 'quantity' => 1, 'unit_price' => $amount,
+                    'description' => $purpose, 'quantity' => 1, 'unit_price' => $amount,
                 ]]);
                 $lines = $income
-                    ? $this->pair($payment['paid_account'], $data['category'], $amount)
-                    : $this->pair($data['category'], $payment['paid_account'], $amount);
+                    ? $this->pair($payment['paid_account'], $ledgerAccount, $amount)
+                    : $this->pair($ledgerAccount, $payment['paid_account'], $amount);
                 if ($income) {
                     $this->createReceipt($id, $day, $amount, $payment);
                 }
@@ -333,7 +350,7 @@ final class Books
                     'voucher' => self::voucherNumber($id),
                     default => $payment['payment_reference'],
                 };
-                $memo = $reference ? $reference.' · '.$data['purpose'] : $data['purpose'];
+                $memo = $reference ? $reference.' · '.$purpose : $purpose;
                 $this->journal->post($day, Str::substr($memo, 0, 255), $lines, $kind, $id);
             }
 
@@ -410,7 +427,8 @@ final class Books
                 $entry = clone $cashLines->first();
                 $internalTransfer = $lines->count() === $cashLines->count();
                 $entry->accounts = $cashLines->values();
-                $entry->categories = $lines->whereNotIn('account_code', $cashCodes)->pluck('account_name')->unique()->implode(', ');
+                $entry->categories = $entry->category_name
+                    ?? $lines->whereNotIn('account_code', $cashCodes)->pluck('account_name')->unique()->implode(', ');
                 $entry->received = $internalTransfer ? 0 : (int) $cashLines->sum('received');
                 $entry->paid = $internalTransfer ? 0 : (int) $cashLines->sum('paid');
                 $entry->method = $internalTransfer ? 'Pindahan dalaman' : self::activityMethod($entry);
@@ -436,14 +454,17 @@ final class Books
 
     private function activityRows(string $from, string $to): Builder
     {
-        $fields = ['entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name'];
-        return DB::table('journal_lines as line')
+        $fields = ['entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference',
+            'line.account_code', 'account.name', 'treasury_category.name'];
+        $lines = DB::table('journal_lines as line')
             ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
             ->join('accounts as account', 'account.code', '=', 'line.account_code')
-            ->leftJoin('documents as doc', 'doc.id', '=', 'entry.document_id')
+            ->leftJoin('documents as doc', 'doc.id', '=', 'entry.document_id');
+
+        return TreasuryCategories::withDocument($lines, 'doc')
             ->whereBetween('entry.posted_on', [$from, $to])
             ->groupBy(...$fields)
-            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name as account_name')
+            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name as account_name', 'treasury_category.name as category_name')
             ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid');
     }
 

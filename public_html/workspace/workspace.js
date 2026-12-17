@@ -63,6 +63,7 @@ async function loadWorkspace(initial = false) {
     S.expenses = data.expenses ?? [];
     S.fridayCollectionAccount = data.fridayCollectionAccount ?? null;
     S.treasuryAccounts = data.treasuryAccounts ?? [];
+    S.treasuryCategories = data.treasuryCategories ?? [];
     S.bankAccounts = data.bankAccounts ?? [];
     S.commitments = data.commitments;
     S.suppliers = data.suppliers;

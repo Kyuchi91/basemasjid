@@ -60,10 +60,16 @@ function reportsView() {
       ${revenue.length ? '' : '<p class="sub">No revenue posted in this period.</p>'}</div></section>`;
 }
 
+function treasuryDescription(purpose, category) {
+    const description = purpose || category || '—';
+    const label = category && category !== description ? `<br><small class="sub">${esc(category)}</small>` : '';
+    return esc(description) + label;
+}
+
 function receiptList(receipts) {
     return `<div class="tw"><table><tr><th>Receipt</th><th>Received from</th><th>Description</th><th>Payment date</th><th>Amount</th></tr>
-      ${receipts.map(r => `<tr data-receipt-row="${esc([r.number, r.customer, r.purpose, r.document, r.reference].join(' ').toLowerCase())}">
-      <td>${receiptLink(r.number, r.url)}</td><td>${esc(r.customer)}</td><td>${esc(r.purpose || '—')}</td>
+      ${receipts.map(r => `<tr data-receipt-row="${esc([r.number, r.customer, r.purpose, r.category, r.document, r.reference].join(' ').toLowerCase())}">
+      <td>${receiptLink(r.number, r.url)}</td><td>${esc(r.customer)}</td><td>${treasuryDescription(r.purpose, r.category)}</td>
       <td>${displayDate(r.day)}</td><td>${money(r.amount)}</td></tr>`).join('')}</table></div>`;
 }
 
@@ -74,12 +80,13 @@ function treasuryList(expense) {
     const list = expense ? S.expenses : S.receipts;
     const table = expense
         ? `<div class="tw"><table><tr><th>Reference</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
-          ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.method].join(' ').toLowerCase())}">
+          ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.category, row.method].join(' ').toLowerCase())}">
           <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}</td><td>${esc(row.party)}</td>
-          <td>${esc(row.purpose || '—')}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
+          <td>${treasuryDescription(row.purpose, row.category)}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
         : receiptList(list);
     return `<div class="toolbar"><h1>${title}</h1>
       <div class="invoice-actions"><button class="btn" data-act="${expense ? 'expense' : 'receipt'}">${action}</button>
+        <button class="btn alt" data-act="${expense ? 'expense-category' : 'income-category'}">Add category</button>
         <a class="btn alt" href="${expense ? EXPENSE_STATEMENT_URL : INCOME_STATEMENT_URL}">${expense ? 'Expense statement' : 'Income statement'}</a>
         ${expense ? '<a class="btn alt" href="#purchases">Purchases</a>' : S.fridayCollectionAccount
             ? '<button class="btn alt" data-act="friday-collection">Record Friday collection</button>' : ''}
@@ -113,7 +120,7 @@ function transactionsView() {
     const amount = sen => sen ? money(sen / 100) : '—';
     const table = rows.length
         ? `<div class="tw"><table><thead><tr><th>Date</th><th>Description</th><th>Account / Method</th><th>Money in</th><th>Money out</th></tr></thead>
-            <tbody>${rows.map(row => `<tr><td>${displayDate(row.day, LANG === 'ms' ? 'ms-MY' : 'en-MY')}</td><td>${esc(row.memo)}</td>
+            <tbody>${rows.map(row => `<tr><td>${displayDate(row.day, LANG === 'ms' ? 'ms-MY' : 'en-MY')}</td><td>${treasuryDescription(row.memo, row.category)}</td>
               <td>${esc(row.account)}${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}</td>
               <td>${amount(row.received)}</td><td>${amount(row.paid)}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="sub">No transactions for this month.</p>';

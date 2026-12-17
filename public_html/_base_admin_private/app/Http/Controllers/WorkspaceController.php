@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Books;
 use App\Domain\Money;
 use App\Domain\QuickSales;
+use App\Domain\TreasuryCategories;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,14 +35,17 @@ final class WorkspaceController
             || ! Schema::hasColumn('documents', 'customer_phone') || ! Schema::hasColumn('workspace_quotes', 'customer_phone')
             || ! Schema::hasColumn('workspace_products', 'track_stock')
             || ! Schema::hasColumn('workspace_products', 'pos_variable_price')
-            || ! Schema::hasColumn('customer_receipts', 'queue_number')) {
+            || ! Schema::hasColumn('customer_receipts', 'queue_number')
+            || ! Schema::hasTable('document_treasury_categories')) {
             return response()->json(['code' => 'WORKSPACE_MIGRATION_PENDING'], 503);
         }
 
         $invoices = DB::table('documents')->where('kind', 'invoice')->orderByDesc('id')->get();
         $lines = DB::table('invoice_lines')->orderBy('id')->get()->groupBy('document_id');
-        $receiptRows = DB::table('customer_receipts as receipt')->join('documents as doc', 'doc.id', '=', 'receipt.document_id')
-            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.paid_account', 'doc.notes')->orderByDesc('receipt.id')->get();
+        $receiptsQuery = DB::table('customer_receipts as receipt')->join('documents as doc', 'doc.id', '=', 'receipt.document_id');
+        $receiptRows = TreasuryCategories::withDocument($receiptsQuery, 'doc')
+            ->select('receipt.*', 'doc.party', 'doc.kind', 'doc.paid_account', 'doc.notes', 'treasury_category.name as category_name')
+            ->orderByDesc('receipt.id')->get();
         $bankAccounts = Books::bankAccounts()->orderBy('code')->get(['code', 'name']);
         $bankNames = $bankAccounts->pluck('name', 'code');
         $byDocument = $receiptRows->keyBy('document_id');
@@ -56,6 +60,7 @@ final class WorkspaceController
             'method' => Books::PAYMENT_METHODS[$row->method], 'reference' => $row->reference,
             'account' => $row->paid_account === Books::CASH ? null : $bankNames->get($row->paid_account),
             'notes' => $row->notes,
+            'category' => $row->category_name,
             'purpose' => $row->kind === 'receipt' ? $lines->get($row->document_id)?->first()?->description : null,
             'queue_number' => $row->queue_number === null ? null : (int) $row->queue_number,
             'url' => route('receipts.show', $row->id),
@@ -142,23 +147,29 @@ final class WorkspaceController
                 'frequency' => $row->frequency, 'next_due' => $row->next_due]);
         $settings = $this->settings();
         $purchaseDetails = $purchases->keyBy('id');
-        $expenses = $this->books->paidExpenses()->orderByDesc('paid_on')->orderByDesc('id')->get()->map(function ($doc) use ($lines, $purchaseDetails, $bankNames) {
+        $expenseRows = TreasuryCategories::withDocument($this->books->paidExpenses(), 'documents')
+            ->orderByDesc('paid_on')->orderByDesc('documents.id')->get(['documents.*', 'treasury_category.name as category_name']);
+        $expenses = $expenseRows->map(function ($doc) use ($lines, $purchaseDetails, $bankNames) {
             $cash = $doc->paid_account === Books::CASH;
             $purpose = $doc->kind === 'supplier'
                 ? implode(', ', $purchaseDetails->get($doc->id)['items'] ?? [])
                 : $lines->get($doc->id)?->first()?->description;
             return ['number' => $cash ? Books::voucherNumber($doc->id) : ($doc->payment_reference ?: $doc->reference),
-                'party' => $doc->party, 'purpose' => $purpose, 'day' => $doc->paid_on, 'amount' => $doc->amount / 100,
+                'party' => $doc->party, 'purpose' => $purpose, 'category' => $doc->category_name,
+                'day' => $doc->paid_on, 'amount' => $doc->amount / 100,
                 'method' => Books::PAYMENT_METHODS[$doc->payment_method] ?? ($cash ? 'Cash' : 'Bank'),
                 'account' => $cash ? null : $bankNames->get($doc->paid_account),
                 'url' => $cash ? route('vouchers.show', $doc->id) : null];
         });
         $vouchers = $expenses->whereNotNull('url')->values();
         $treasuryAccounts = DB::table('accounts')->whereIn('type', ['income', 'expense'])->orderBy('code')->get(['code', 'name', 'type']);
+        $treasuryCategories = TreasuryCategories::query()->orderBy('treasury_categories.name')->get([
+            'treasury_categories.id', 'treasury_categories.name', 'treasury_categories.account_code', 'accounts.type',
+        ]);
         $fridayCollectionAccount = $this->books->fridayCollectionAccount();
         $first = min(array_filter([today()->toDateString(), DB::table('journals')->min('posted_on'), DB::table('workspace_staff')->min('started_on')]));
         return response()->json(compact('customers', 'orders', 'receipts', 'products', 'purchases', 'commitments', 'categories', 'suppliers', 'staff', 'days', 'chart', 'settings', 'first')
-            + compact('expenses', 'vouchers', 'treasuryAccounts', 'fridayCollectionAccount', 'bankAccounts') + ['today' => today()->toDateString()]);
+            + compact('expenses', 'vouchers', 'treasuryAccounts', 'treasuryCategories', 'fridayCollectionAccount', 'bankAccounts') + ['today' => today()->toDateString()]);
     }
 
     public function report(Request $request): JsonResponse
@@ -190,6 +201,7 @@ final class WorkspaceController
                 'day' => $this->workDay($request),
                 'day-update' => $this->dayUpdate($request),
                 'settings' => $this->saveSettings($request),
+                'treasury-category' => $this->addTreasuryCategory($request),
                 'receipt', 'voucher', 'expense' => $this->treasuryDocument($request, $operation),
                 default => abort(404),
             };
@@ -200,17 +212,42 @@ final class WorkspaceController
         return response()->json($result);
     }
 
+    private function addTreasuryCategory(Request $request): array
+    {
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['income', 'expense'])],
+            'name' => ['required', 'string', 'max:100'],
+            'account_code' => ['required', 'string'],
+        ]);
+        $account = DB::table('accounts')->where('code', $data['account_code'])->where('type', $data['type']);
+        if (! $account->exists() || $data['account_code'] === $this->books->fridayCollectionAccount()) {
+            throw ValidationException::withMessages(['account_code' => 'Pilih akaun lejar yang sesuai. Akaun Kutipan Jumaat dikhaskan untuk kategori Kutipan Jumaat.']);
+        }
+
+        $name = Str::squish($data['name']);
+        $lookup = TreasuryCategories::lookup($name);
+        if ($lookup === '' || ! DB::table('treasury_categories')->insertOrIgnore([
+            'name' => $name, 'lookup' => $lookup, 'account_code' => $data['account_code'],
+        ])) {
+            throw ValidationException::withMessages(['name' => 'Masukkan nama kategori yang belum digunakan untuk akaun lejar ini.']);
+        }
+
+        return ['saved' => true];
+    }
+
     private function treasuryDocument(Request $request, string $operation): array
     {
         $income = $operation === 'receipt';
         $data = $request->validate([
             'request_id' => ['required', 'uuid'],
             'party' => ['required', 'string', 'max:160'],
-            'purpose' => ['required', 'string', 'max:160'],
+            'purpose' => ['required_without:category_id', 'nullable', 'string', 'max:160'],
             'notes' => ['nullable', 'string', 'max:1200'],
             'day' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'amount' => $this->moneyRules(),
-            'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $income ? 'income' : 'expense')],
+            'category' => ['required_without:category_id', 'prohibits:category_id', 'nullable', 'string',
+                Rule::exists('accounts', 'code')->where('type', $income ? 'income' : 'expense')],
+            'category_id' => ['required_without:category', 'nullable', 'integer', 'min:1'],
             'method' => match ($operation) {
                 'voucher' => ['exclude'],
                 'expense' => ['required', Rule::in(['cash', 'bank'])],

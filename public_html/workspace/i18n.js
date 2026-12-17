@@ -198,3 +198,11 @@ Object.assign(MS, {
     'Previous': 'Sebelumnya',
     'Next': 'Seterusnya',
 });
+
+Object.assign(MS, {
+    'Add income category': 'Tambah kategori pendapatan',
+    'Add expense category': 'Tambah kategori perbelanjaan',
+    'Ledger account': 'Akaun lejar',
+    'Choose ledger account': 'Pilih akaun lejar',
+    'Choose category': 'Pilih kategori',
+});

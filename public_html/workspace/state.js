@@ -3,7 +3,7 @@ const templateDefaults = days => ({
     comp: true, days, sst: 0, terms: ''
 });
 const S = {
-    range: '30', show: { rev: 1, cost: 1 }, suppliers: [], categories: [], receipts: [], expenses: [], treasuryAccounts: [], bankAccounts: [], fridayCollectionAccount: null, commitments: [], txs: [], cust: [], prod: [], buy: [],
+    range: '30', show: { rev: 1, cost: 1 }, suppliers: [], categories: [], receipts: [], expenses: [], treasuryAccounts: [], treasuryCategories: [], bankAccounts: [], fridayCollectionAccount: null, commitments: [], txs: [], cust: [], prod: [], buy: [],
     sales: [], chartData: [], rp: { k: 'm', v: '' }, budget: 15000,
     co: { name: 'Base Masjid', tag: '', reg: '', tin: '', sst: '', addr: '', phone: '', email: '', web: '', bank: '', acc: '', accn: '' },
     tpl: { q: templateDefaults(14), i: templateDefaults(7) }, pk: 'q', filter: 'All',

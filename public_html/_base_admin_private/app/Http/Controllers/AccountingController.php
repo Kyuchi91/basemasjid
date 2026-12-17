@@ -333,7 +333,7 @@ final class AccountingController
         return response()->json([
             'month' => $month, 'page' => $entries->currentPage(), 'hasMore' => $entries->hasMorePages(),
             'rows' => $entries->getCollection()->map(fn (object $entry) => [
-                'day' => $entry->posted_on, 'memo' => $entry->memo,
+                'day' => $entry->posted_on, 'memo' => $entry->memo, 'category' => $entry->category_name,
                 'account' => $entry->account_code === Books::CASH ? 'Tunai' : $entry->account_name,
                 'method' => Books::activityMethod($entry), 'received' => (int) $entry->received, 'paid' => (int) $entry->paid,
             ]),

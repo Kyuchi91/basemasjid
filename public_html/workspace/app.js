@@ -11,17 +11,39 @@ const formattedPayment = (id, earliest, number) => modal('Record payment',
         if (number) opendoc(number);
     });
 
+function treasuryCategoryForm(expense) {
+    const type = expense ? 'expense' : 'income';
+    const accounts = S.treasuryAccounts.filter(account => account.type === type && account.code !== S.fridayCollectionAccount);
+    modal(expense ? 'Add expense category' : 'Add income category', `
+      <label>Category name<input id="treasury-category-name" maxlength="100" required></label>
+      <label>Ledger account<select id="treasury-category-account" required>
+        <option value="">Choose ledger account</option>
+        ${accounts.map(account => `<option value="${esc(account.code)}">${esc(account.name)}</option>`).join('')}
+      </select></label>`, 'Save category', () => validDialog() && saveRecord('treasury-category', {
+        type, name: at('treasury-category-name'), account_code: at('treasury-category-account'),
+    }, 'Category saved.'));
+}
+
 function treasuryForm(expense, fridayCollection = false) {
     const operation = expense ? 'expense' : 'receipt';
     const requestId = crypto.randomUUID();
-    const categories = S.treasuryAccounts.filter(account => account.type === (expense ? 'expense' : 'income'));
-    const category = fridayCollection ? S.fridayCollectionAccount : expense ? '5900' : '4100';
+    const type = expense ? 'expense' : 'income';
+    const groups = S.treasuryAccounts.filter(account => account.type === type
+        && (!fridayCollection || account.code === S.fridayCollectionAccount));
+    const categories = groups.map(account => {
+        const items = S.treasuryCategories.filter(item => item.account_code === account.code);
+        if (!items.length) return '';
+        return `<optgroup label="${esc(account.name)}">${items.map(item =>
+            `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</optgroup>`;
+    }).join('');
     const party = fridayCollection ? 'Tabung Jumaat' : '';
     const purpose = fridayCollection ? 'Kutipan Jumaat' : '';
     modal(expense ? 'Record expense' : fridayCollection ? 'Record Friday collection' : 'Record income', `
       <label>${expense ? 'Recipient' : 'Received from'}<input id="treasury-party" value="${party}" maxlength="160" required></label>
-      <label>Description<input id="treasury-purpose" value="${purpose}" maxlength="160" required></label>
-      <label>Category<select id="treasury-category" required>${categories.map(account => `<option value="${esc(account.code)}" ${account.code === category ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}</select></label>
+      <label>Category<select id="treasury-category" required>
+        ${fridayCollection ? '' : '<option value="">Choose category</option>'}${categories}
+      </select></label>
+      <label>Description (optional)<input id="treasury-purpose" value="${purpose}" maxlength="160"></label>
       <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${S.today}" required></label>
       <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required></label>
       <label>Payment method<select id="treasury-method" data-bank-picker="treasury-bank">
@@ -34,7 +56,7 @@ function treasuryForm(expense, fridayCollection = false) {
         if (!validDialog()) return false;
         const result = await saveRecord(operation, {
             request_id: requestId, party: at('treasury-party'), purpose: at('treasury-purpose'),
-            day: at('treasury-day'), amount: at('treasury-amount'), category: at('treasury-category'),
+            day: at('treasury-day'), amount: at('treasury-amount'), category_id: Number(at('treasury-category')),
             payment_reference: at('treasury-reference'), method: at('treasury-method'),
             account: at('treasury-method') === 'cash' ? null : at('treasury-bank'),
             notes: expense ? null : at('treasury-notes'),
@@ -303,6 +325,8 @@ document.addEventListener('click', e => {
         case 'purchase-category': return purchaseCategoryForm();
         case 'supplier': return supplierForm();
         case 'cust': return customerForm();
+        case 'income-category': return treasuryCategoryForm(false);
+        case 'expense-category': return treasuryCategoryForm(true);
         case 'receipt': return treasuryForm(false);
         case 'expense': return treasuryForm(true);
         case 'friday-collection': return treasuryForm(false, true);

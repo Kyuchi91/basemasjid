@@ -3,7 +3,7 @@
 return [
     'name' => env('APP_NAME', 'Base Masjid'),
     'version' => 'v1.0.0',
-    'asset_revision' => 'v1.0.0-13',
+    'asset_revision' => 'v1.0.0-14',
     'themes' => [
         'sakura' => 'Emerald',
         'forest' => 'Olive',
