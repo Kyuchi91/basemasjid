@@ -2,10 +2,10 @@
 const customerPhoneField = value =>
     `<label>Customer phone (optional)<input id="document-phone" type="tel" maxlength="40" value="${esc(value)}"></label>`;
 
-function bankAccountField(id, method) {
+function bankAccountField(id, method, selected) {
     const cash = method === 'cash';
     return `<label ${cash ? 'hidden' : ''}>Bank account<select id="${id}" ${cash ? 'disabled' : ''} required>
-      ${S.bankAccounts.map(account => `<option value="${esc(account.code)}">${esc(account.name)}</option>`).join('')}
+      ${S.bankAccounts.map(account => `<option value="${esc(account.code)}" ${account.code === selected ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}
     </select></label>`;
 }
 const paymentFields = initial => `<div class="fg"><label>Payment method<select id="paid-method" data-bank-picker="paid-account">

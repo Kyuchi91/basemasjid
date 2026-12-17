@@ -214,3 +214,15 @@ Object.assign(MS, {
     'Cheque': 'Cek',
     'Cheque number': 'Nombor cek',
 });
+
+Object.assign(MS, {
+    'Edit': 'Edit',
+    'Delete': 'Padam',
+    'Actions': 'Tindakan',
+    'Edit transaction': 'Edit transaksi',
+    'Delete transaction': 'Padam transaksi',
+    'Save changes': 'Simpan perubahan',
+    'Delete this transaction from the list and statements?': 'Padam transaksi ini daripada senarai dan penyata?',
+    'Transaction updated.': 'Transaksi dikemas kini.',
+    'Transaction deleted.': 'Transaksi dipadam.',
+});

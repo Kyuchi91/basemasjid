@@ -24,49 +24,83 @@ function treasuryCategoryForm(expense) {
     }, 'Category saved.'));
 }
 
-function treasuryForm(expense, fridayCollection = false) {
+function treasuryForm(expense, fridayCollection = false, record = null) {
     const operation = expense ? 'expense' : 'receipt';
-    const requestId = crypto.randomUUID();
+    const target = record ? {id: record.id, version: record.version} : {request_id: crypto.randomUUID()};
     const type = expense ? 'expense' : 'income';
     const groups = S.treasuryAccounts.filter(account => account.type === type
         && (!fridayCollection || account.code === S.fridayCollectionAccount));
+    const legacyAccount = record && !record.category_id && groups.find(group => group.code === record.category);
+    const legacyOption = legacyAccount
+        ? `<option value="account:${esc(legacyAccount.code)}" selected>${esc(legacyAccount.name)}</option>` : '';
     const categories = groups.map(account => {
         const items = S.treasuryCategories.filter(item => item.account_code === account.code);
         if (!items.length) return '';
         return `<optgroup label="${esc(account.name)}">${items.map(item =>
-            `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</optgroup>`;
+            `<option value="${esc(item.id)}" ${Number(record?.category_id) === Number(item.id) ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</optgroup>`;
     }).join('');
-    const party = fridayCollection ? 'Tabung Jumaat' : '';
-    const purpose = fridayCollection ? 'Kutipan Jumaat' : '';
-    modal(expense ? 'New payment voucher' : fridayCollection ? 'Record Friday collection' : 'Record income', `
-      <label>${expense ? 'Payee or organisation' : 'Received from'}<input id="treasury-party" value="${party}" maxlength="160" required></label>
+    const party = record?.party ?? (fridayCollection ? 'Tabung Jumaat' : '');
+    const purpose = record?.purpose ?? (fridayCollection ? 'Kutipan Jumaat' : '');
+    const method = record?.method ?? 'cash';
+    const cheque = method === 'cheque';
+    const reference = record?.payment_reference ?? '';
+    const paymentOptions = [
+        ['cash', 'Cash'], ['bank', 'Bank transfer'], expense ? ['cheque', 'Cheque'] : ['qr', 'QR Code'],
+    ].map(([value, label]) => `<option value="${value}" ${value === method ? 'selected' : ''}>${label}</option>`).join('');
+    const title = record ? 'Edit transaction'
+        : expense ? 'New payment voucher' : fridayCollection ? 'Record Friday collection' : 'Record income';
+    const button = record ? 'Save changes' : expense ? 'Save voucher' : 'Save receipt';
+
+    modal(title, `
+      <label>${expense ? 'Payee or organisation' : 'Received from'}<input id="treasury-party" value="${esc(party)}" maxlength="160" required></label>
       <label>Category<select id="treasury-category" required>
-        ${fridayCollection ? '' : '<option value="">Choose category</option>'}${categories}
+        ${fridayCollection ? '' : '<option value="">Choose category</option>'}${legacyOption}${categories}
       </select></label>
-      <label>Description (optional)<input id="treasury-purpose" value="${purpose}" maxlength="160"></label>
-      <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${S.today}" required></label>
-      <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required></label>
-      <label>Payment method<select id="treasury-method" data-bank-picker="treasury-bank">
-        <option value="cash">Cash</option><option value="bank">Bank transfer</option>${expense ? '<option value="cheque">Cheque</option>' : '<option value="qr">QR Code</option>'}
-      </select></label>
-      ${bankAccountField('treasury-bank', 'cash')}
-      <label>Reference number (optional)<input id="treasury-reference" maxlength="120"></label>
-      ${expense ? '<label hidden>Cheque number<input id="treasury-cheque" maxlength="120" required disabled></label>'
-        : '<label>Additional receipt details (optional)<textarea id="treasury-notes" maxlength="1200" rows="4"></textarea></label>'}`,
-    expense ? 'Save voucher' : 'Save receipt', async () => {
+      <label>Description (optional)<input id="treasury-purpose" value="${esc(purpose)}" maxlength="160"></label>
+      <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${esc(record?.day ?? S.today)}" required></label>
+      <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" value="${esc(record?.amount ?? '')}" required></label>
+      <label>Payment method<select id="treasury-method" data-bank-picker="treasury-bank">${paymentOptions}</select></label>
+      ${bankAccountField('treasury-bank', method, record?.account)}
+      <label ${cheque ? 'hidden' : ''}>Reference number (optional)<input id="treasury-reference" maxlength="120" value="${cheque ? '' : esc(reference)}" ${cheque ? 'disabled' : ''}></label>
+      ${expense ? `<label ${cheque ? '' : 'hidden'}>Cheque number<input id="treasury-cheque" maxlength="120" value="${cheque ? esc(reference) : ''}" required ${cheque ? '' : 'disabled'}></label>`
+        : `<label>Additional receipt details (optional)<textarea id="treasury-notes" maxlength="1200" rows="4">${esc(record?.notes ?? '')}</textarea></label>`}`,
+    button, async () => {
         if (!validDialog()) return false;
         const method = at('treasury-method');
-        const result = await saveRecord(operation, {
-            request_id: requestId, party: at('treasury-party'), purpose: at('treasury-purpose'),
-            day: at('treasury-day'), amount: at('treasury-amount'), category_id: Number(at('treasury-category')),
+        const category = at('treasury-category');
+        const result = await saveRecord(record ? 'treasury-edit' : operation, {
+            ...target, party: at('treasury-party'), purpose: at('treasury-purpose'),
+            day: at('treasury-day'), amount: at('treasury-amount'),
+            ...(category.startsWith('account:') ? {category: category.slice(8)} : {category_id: Number(category)}),
             payment_reference: at(method === 'cheque' ? 'treasury-cheque' : 'treasury-reference'), method,
             account: method === 'cash' ? null : at('treasury-bank'),
             notes: expense ? null : at('treasury-notes'),
-        }, expense ? 'Voucher saved.' : 'Receipt saved.');
+        }, record ? 'Transaction updated.' : expense ? 'Voucher saved.' : 'Receipt saved.');
+        if (record) return;
+
         $('#dlg').close();
         if (result.url && (expense || !openReceipt(result.number))) location.assign(result.url);
         else if (expense) location.hash = 'expenses';
     });
+}
+
+async function openTreasuryChange(button, id, deleting) {
+    setButtonBusy(button, true);
+    try {
+        const record = await requestWorkspace(workspaceUrl + '/treasury/' + encodeURIComponent(id));
+        if (deleting) {
+            modal('Delete transaction', `
+                <p><strong>${esc(record.number)}</strong> · ${esc(record.party)} · ${money(record.amount)}</p>
+                <p>Delete this transaction from the list and statements?</p>`,
+            'Delete', () => saveRecord('treasury-delete', {id: record.id, version: record.version}, 'Transaction deleted.'));
+        } else {
+            treasuryForm(!record.income, false, record);
+        }
+    } catch (error) {
+        toast(error.message);
+    } finally {
+        setButtonBusy(button, false);
+    }
 }
 
 function purchaseForm(fromLauncher = false) {
@@ -318,6 +352,8 @@ document.addEventListener('click', e => {
     if (d.commitmentStop) return modal('Stop recurring commitment', '<p>Stop future occurrences of this commitment?</p>',
         'Stop commitment', () => saveRecord('commitment-stop', { id: Number(d.commitmentStop) }, 'Commitment stopped.'));
     if (d.product) return productForm(Number(d.product));
+    if (d.treasuryEdit) return openTreasuryChange(button, d.treasuryEdit, false);
+    if (d.treasuryDelete) return openTreasuryChange(button, d.treasuryDelete, true);
     switch (d.act) {
         case 'retry-transactions':
             S.transactions = null;

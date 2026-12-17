@@ -339,6 +339,7 @@ final class AccountingController
             'month' => $month, 'page' => $entries->currentPage(), 'hasMore' => $entries->hasMorePages(),
             'rows' => $entries->getCollection()->map(fn (object $entry) => [
                 'day' => $entry->posted_on, 'memo' => $entry->memo, 'category' => $entry->category_name,
+                'editable_id' => in_array($entry->document_kind, Books::TREASURY_KINDS, true) ? (int) $entry->document_id : null,
                 'account' => $entry->account_code === Books::CASH ? 'Tunai' : $entry->account_name,
                 'method' => Books::activityMethod($entry),
                 'cheque_number' => $entry->payment_method === 'cheque' ? $entry->payment_reference : null,

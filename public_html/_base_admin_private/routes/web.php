@@ -31,6 +31,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/workspace/data', [WorkspaceController::class, 'data'])->name('workspace.data');
         Route::get('/workspace/report', [WorkspaceController::class, 'report'])->name('workspace.report');
         Route::post('/backup', BackupController::class)->name('backup.download');
+        Route::get('/workspace/treasury/{id}', [WorkspaceController::class, 'treasuryRecord'])->whereNumber('id')->name('workspace.treasury');
         Route::post('/workspace/{operation}', [WorkspaceController::class, 'write'])->name('workspace.write');
         Route::get('/invoices', [AccountingController::class, 'invoices'])->name('invoices');
         Route::post('/invoices', [AccountingController::class, 'issue'])->name('invoices.issue');

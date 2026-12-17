@@ -66,11 +66,19 @@ function treasuryDescription(purpose, category) {
     return esc(description) + label;
 }
 
-function receiptList(receipts) {
-    return `<div class="tw"><table><tr><th>Receipt</th><th>Received from</th><th>Description</th><th>Payment date</th><th>Amount</th></tr>
+function treasuryActions(id) {
+    if (!id) return '';
+    return `<div class="invoice-actions">
+      <button class="btn alt sm" type="button" data-treasury-edit="${id}">Edit</button>
+      <button class="btn alt sm" type="button" data-treasury-delete="${id}">Delete</button>
+    </div>`;
+}
+
+function receiptList(receipts, actions = false) {
+    return `<div class="tw"><table><tr><th>Receipt</th><th>Received from</th><th>Description</th><th>Payment date</th><th>Amount</th>${actions ? '<th>Actions</th>' : ''}</tr>
       ${receipts.map(r => `<tr data-receipt-row="${esc([r.number, r.customer, r.purpose, r.category, r.document, r.reference].join(' ').toLowerCase())}">
       <td>${receiptLink(r.number, r.url)}</td><td>${esc(r.customer)}</td><td>${treasuryDescription(r.purpose, r.category)}</td>
-      <td>${displayDate(r.day)}</td><td>${money(r.amount)}</td></tr>`).join('')}</table></div>`;
+      <td>${displayDate(r.day)}</td><td>${money(r.amount)}</td>${actions ? `<td>${treasuryActions(r.editable_id)}</td>` : ''}</tr>`).join('')}</table></div>`;
 }
 
 function treasuryList(expense) {
@@ -79,12 +87,12 @@ function treasuryList(expense) {
     const empty = expense ? 'No matching expenses.' : 'No matching receipts.';
     const list = expense ? S.expenses : S.receipts;
     const table = expense
-        ? `<div class="tw"><table><tr><th>Voucher number</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
+        ? `<div class="tw"><table><tr><th>Voucher number</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th><th>Actions</th></tr>
           ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.category, row.method, row.reference].join(' ').toLowerCase())}">
           <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}
             ${row.reference ? `<br><small>${esc(row.reference)}</small>` : ''}</td><td>${esc(row.party)}</td>
-          <td>${treasuryDescription(row.purpose, row.category)}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
-        : receiptList(list);
+          <td>${treasuryDescription(row.purpose, row.category)}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td><td>${treasuryActions(row.editable_id)}</td></tr>`).join('')}</table></div>`
+        : receiptList(list, true);
     return `<div class="toolbar"><h1>${title}</h1>
       <div class="invoice-actions"><button class="btn" data-act="${expense ? 'expense' : 'receipt'}">${action}</button>
         <button class="btn alt" data-act="${expense ? 'expense-category' : 'income-category'}">Add category</button>
@@ -120,10 +128,10 @@ function transactionsView() {
     const { rows, page, hasMore } = state.result;
     const amount = sen => sen ? money(sen / 100) : '—';
     const table = rows.length
-        ? `<div class="tw"><table><thead><tr><th>Date</th><th>Description</th><th>Account / Method</th><th>Money in</th><th>Money out</th></tr></thead>
+        ? `<div class="tw"><table><thead><tr><th>Date</th><th>Description</th><th>Account / Method</th><th>Money in</th><th>Money out</th><th>Actions</th></tr></thead>
             <tbody>${rows.map(row => `<tr><td>${displayDate(row.day, LANG === 'ms' ? 'ms-MY' : 'en-MY')}</td><td>${treasuryDescription(row.memo, row.category)}</td>
               <td>${esc(row.account)}${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}${row.cheque_number ? `<br><small>No. cek: ${esc(row.cheque_number)}</small>` : ''}</td>
-              <td>${amount(row.received)}</td><td>${amount(row.paid)}</td></tr>`).join('')}</tbody></table></div>`
+              <td>${amount(row.received)}</td><td>${amount(row.paid)}</td><td>${treasuryActions(row.editable_id)}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="sub">No transactions for this month.</p>';
     const pager = page > 1 || hasMore
         ? `<nav class="transaction-page-links" aria-label="Transaction pages">

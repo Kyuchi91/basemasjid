@@ -19,6 +19,7 @@ final class Books
     public const PAYABLE = '2000';
     public const SALES = '4000';
     public const PURCHASES = '5000';
+    public const TREASURY_KINDS = ['receipt', 'voucher', 'expense'];
     public const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'];
 
     public static function invoiceNumber(int $id): string
@@ -301,26 +302,13 @@ final class Books
     public function treasuryDocument(string $kind, array $data): array
     {
         return DB::transaction(function () use ($kind, $data) {
-            $income = $kind === 'receipt';
-            $categoryId = $data['category_id'] ?? null;
-            $category = null;
-            if ($categoryId !== null) {
-                $category = TreasuryCategories::query()->where('treasury_categories.id', $categoryId)
-                    ->where('accounts.type', $income ? 'income' : 'expense')
-                    ->first(['treasury_categories.name', 'treasury_categories.account_code']);
-                if ($category === null) {
-                    throw ValidationException::withMessages(['category_id' => 'Pilih kategori yang sepadan dengan jenis transaksi.']);
-                }
+            if (DB::table('treasury_history')->where('request_id', $data['request_id'])->where('action', 'delete')->exists()) {
+                throw ValidationException::withMessages(['request_id' => 'Transaksi ini sudah dipadam. Buka borang baharu.']);
             }
 
-            $ledgerAccount = $category->account_code ?? $data['category'];
-            $purpose = $data['purpose'] ?? $category->name;
-            $day = $data['day'];
-            $amount = Money::sen($data['amount']);
-            $payment = $this->paymentDetails($data);
+            $posting = $this->treasuryPosting($kind, $data);
             $created = DB::table('documents')->insertOrIgnore([
-                'request_id' => $data['request_id'], 'kind' => $kind, 'party' => $data['party'],
-                'issued_on' => $day, 'paid_on' => $day, 'amount' => $amount, 'notes' => $data['notes'] ?? null, ...$payment,
+                'request_id' => $data['request_id'], 'kind' => $kind, ...$posting['document'],
             ]);
             $id = DB::table('documents')->where('request_id', $data['request_id'])->where('kind', $kind)->value('id');
             if ($id === null) {
@@ -328,26 +316,167 @@ final class Books
             }
 
             if ($created) {
-                if ($categoryId !== null) {
-                    DB::table('document_treasury_categories')->insert(['document_id' => $id, 'category_id' => $categoryId]);
+                $document = $posting['document'];
+                if ($kind === 'receipt') {
+                    $this->createReceipt($id, $document['paid_on'], $document['amount'], $document);
                 }
-
-                $this->saveDocumentLines($id, [[
-                    'description' => $purpose, 'quantity' => 1, 'unit_price' => $amount,
-                ]]);
-                $lines = $income
-                    ? $this->pair($payment['paid_account'], $ledgerAccount, $amount)
-                    : $this->pair($ledgerAccount, $payment['paid_account'], $amount);
-                if ($income) {
-                    $this->createReceipt($id, $day, $amount, $payment);
-                }
-                $number = $income ? self::receiptNumber($this->receiptId($id)) : self::voucherNumber($id);
-                $memo = $number.' · '.$purpose;
-                $this->journal->post($day, Str::substr($memo, 0, 255), $lines, $kind, $id);
+                $this->postTreasuryEntry($id, $kind, $posting);
             }
 
-            return ['id' => $income ? $this->receiptId($id) : $id];
+            return ['id' => $kind === 'receipt' ? $this->receiptId($id) : $id];
+        }, 3);
+    }
+
+    public function treasuryRecord(int $id): array
+    {
+        return DB::transaction(function () use ($id) {
+            $snapshot = $this->treasurySnapshot($id);
+            $document = $snapshot['document'];
+            $receipt = $snapshot['receipt'];
+            $account = collect($snapshot['ledgerLines'])->first(
+                fn ($line) => $line->account_code !== $document->paid_account
+            );
+
+            return [
+                'id' => $id, 'income' => $document->kind === 'receipt',
+                'number' => $receipt ? self::receiptNumber($receipt->id) : self::voucherNumber($id),
+                'party' => $document->party, 'day' => $document->paid_on,
+                'amount' => Money::decimal($document->amount), 'purpose' => $snapshot['items'][0]->description,
+                'category_id' => $snapshot['categoryId'], 'category' => $account?->account_code,
+                'method' => $document->payment_method ?? ($document->paid_account === self::CASH ? 'cash' : 'bank'),
+                'account' => $document->paid_account, 'payment_reference' => $document->payment_reference,
+                'notes' => $document->notes, 'version' => $this->treasuryVersion($snapshot),
+            ];
         });
+    }
+
+    public function updateTreasuryDocument(int $id, string $version, int $userId, array $data): void
+    {
+        DB::transaction(function () use ($id, $version, $userId, $data) {
+            $snapshot = $this->treasurySnapshot($id);
+            $this->archiveTreasuryChange($snapshot, $version, $userId, 'edit');
+
+            $kind = $snapshot['document']->kind;
+            $posting = $this->treasuryPosting($kind, $data);
+            $document = $posting['document'];
+            DB::table('documents')->where('id', $id)->update($document);
+            if ($snapshot['receipt'] !== null) {
+                DB::table('customer_receipts')->where('document_id', $id)->update([
+                    'received_on' => $document['paid_on'], 'amount' => $document['amount'],
+                    'method' => $document['payment_method'], 'reference' => $document['payment_reference'],
+                ]);
+            }
+
+            $this->clearTreasuryDetails($id);
+            $this->postTreasuryEntry($id, $kind, $posting, $snapshot['journal']->id);
+        }, 3);
+    }
+
+    public function deleteTreasuryDocument(int $id, string $version, int $userId): void
+    {
+        DB::transaction(function () use ($id, $version, $userId) {
+            if (DB::table('treasury_history')->where('document_id', $id)->where('action', 'delete')->exists()) {
+                return;
+            }
+
+            $snapshot = $this->treasurySnapshot($id);
+            $this->archiveTreasuryChange($snapshot, $version, $userId, 'delete');
+            $this->clearTreasuryDetails($id);
+            $journalId = $snapshot['journal']->id;
+            DB::table('journal_lines')->where('journal_id', $journalId)->delete();
+            DB::table('journals')->where('id', $journalId)->delete();
+            DB::table('customer_receipts')->where('document_id', $id)->delete();
+            DB::table('documents')->where('id', $id)->delete();
+        }, 3);
+    }
+
+    private function treasurySnapshot(int $id): array
+    {
+        $document = DB::table('documents')->where('id', $id)->whereIn('kind', self::TREASURY_KINDS)
+            ->whereNotNull('paid_on')->lockForUpdate()->first();
+        abort_unless($document, 404);
+
+        $journals = DB::table('journals')->where('document_id', $id)->orderBy('id')->get();
+        $journal = $journals->first();
+        $items = DB::table('invoice_lines')->where('document_id', $id)->orderBy('id')->get()->all();
+        $receipt = DB::table('customer_receipts')->where('document_id', $id)->first();
+        abort_unless($journals->count() === 1 && $journal->event === $document->kind
+            && count($items) === 1 && (($receipt !== null) === ($document->kind === 'receipt')), 404);
+
+        $ledgerLines = DB::table('journal_lines')->where('journal_id', $journal->id)->orderBy('id')->get()->all();
+        $categoryId = DB::table('document_treasury_categories')->where('document_id', $id)->value('category_id');
+
+        return compact('document', 'journal', 'items', 'receipt', 'ledgerLines', 'categoryId');
+    }
+
+    private function treasuryVersion(array $snapshot): string
+    {
+        return hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
+    }
+
+    private function archiveTreasuryChange(array $snapshot, string $version, int $userId, string $action): void
+    {
+        if (! hash_equals($this->treasuryVersion($snapshot), $version)) {
+            throw ValidationException::withMessages(['version' => 'Transaksi telah berubah. Tutup borang dan buka semula.']);
+        }
+
+        DB::table('treasury_history')->insert([
+            'document_id' => $snapshot['document']->id, 'request_id' => $snapshot['document']->request_id,
+            'user_id' => $userId, 'action' => $action,
+            'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR), 'created_at' => now(),
+        ]);
+    }
+
+    private function treasuryPosting(string $kind, array $data): array
+    {
+        $income = $kind === 'receipt';
+        $categoryId = $data['category_id'] ?? null;
+        $category = null;
+        if ($categoryId !== null) {
+            $category = TreasuryCategories::query()->where('treasury_categories.id', $categoryId)
+                ->where('accounts.type', $income ? 'income' : 'expense')
+                ->first(['treasury_categories.name', 'treasury_categories.account_code']);
+            if ($category === null) {
+                throw ValidationException::withMessages(['category_id' => 'Pilih kategori yang sepadan dengan jenis transaksi.']);
+            }
+        }
+
+        $ledgerAccount = $category->account_code ?? $data['category'];
+        $purpose = $data['purpose'] ?? $category->name;
+        $day = $data['day'];
+        $amount = Money::sen($data['amount']);
+        $payment = $this->paymentDetails($data);
+        $document = ['party' => $data['party'], 'issued_on' => $day, 'paid_on' => $day,
+            'amount' => $amount, 'notes' => $data['notes'] ?? null, ...$payment];
+        $lines = $income
+            ? $this->pair($payment['paid_account'], $ledgerAccount, $amount)
+            : $this->pair($ledgerAccount, $payment['paid_account'], $amount);
+
+        return compact('document', 'purpose', 'categoryId', 'lines');
+    }
+
+    private function postTreasuryEntry(int $id, string $kind, array $posting, ?int $journalId = null): void
+    {
+        if ($posting['categoryId'] !== null) {
+            DB::table('document_treasury_categories')->insert(['document_id' => $id, 'category_id' => $posting['categoryId']]);
+        }
+        $this->saveDocumentLines($id, [[
+            'description' => $posting['purpose'], 'quantity' => 1, 'unit_price' => $posting['document']['amount'],
+        ]]);
+        $number = $kind === 'receipt' ? self::receiptNumber($this->receiptId($id)) : self::voucherNumber($id);
+        $memo = Str::substr($number.' · '.$posting['purpose'], 0, 255);
+        $day = $posting['document']['paid_on'];
+        if ($journalId === null) {
+            $this->journal->post($day, $memo, $posting['lines'], $kind, $id);
+        } else {
+            $this->journal->replace($journalId, $day, $memo, $posting['lines']);
+        }
+    }
+
+    private function clearTreasuryDetails(int $id): void
+    {
+        DB::table('document_treasury_categories')->where('document_id', $id)->delete();
+        DB::table('invoice_lines')->where('document_id', $id)->delete();
     }
 
     private function receiptId(int $documentId): int
@@ -447,7 +576,7 @@ final class Books
     private function activityRows(string $from, string $to): Builder
     {
         $fields = ['entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference',
-            'line.account_code', 'account.name', 'treasury_category.name'];
+            'line.account_code', 'account.name', 'treasury_category.name', 'doc.id', 'doc.kind'];
         $lines = DB::table('journal_lines as line')
             ->join('journals as entry', 'entry.id', '=', 'line.journal_id')
             ->join('accounts as account', 'account.code', '=', 'line.account_code')
@@ -456,7 +585,8 @@ final class Books
         return TreasuryCategories::withDocument($lines, 'doc')
             ->whereBetween('entry.posted_on', [$from, $to])
             ->groupBy(...$fields)
-            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name as account_name', 'treasury_category.name as category_name')
+            ->select('entry.id', 'entry.posted_on', 'entry.memo', 'doc.party', 'doc.payment_method', 'doc.payment_reference', 'line.account_code', 'account.name as account_name', 'treasury_category.name as category_name',
+                'doc.id as document_id', 'doc.kind as document_kind')
             ->selectRaw('SUM(line.debit) as received, SUM(line.credit) as paid');
     }
 

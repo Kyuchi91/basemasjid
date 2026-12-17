@@ -36,7 +36,7 @@ final class WorkspaceController
             || ! Schema::hasColumn('workspace_products', 'track_stock')
             || ! Schema::hasColumn('workspace_products', 'pos_variable_price')
             || ! Schema::hasColumn('customer_receipts', 'queue_number')
-            || ! Schema::hasTable('document_treasury_categories')) {
+            || ! Schema::hasTable('document_treasury_categories') || ! Schema::hasTable('treasury_history')) {
             return response()->json(['code' => 'WORKSPACE_MIGRATION_PENDING'], 503);
         }
 
@@ -51,6 +51,7 @@ final class WorkspaceController
         $byDocument = $receiptRows->keyBy('document_id');
         $receipts = $receiptRows->map(fn ($row) => [
             'id' => (int) $row->id, 'number' => Books::receiptNumber($row->id),
+            'editable_id' => $row->kind === 'receipt' ? (int) $row->document_id : null,
             'document' => match ($row->kind) {
                 'sale' => Books::saleNumber($row->document_id),
                 'invoice' => Books::invoiceNumber($row->document_id),
@@ -155,6 +156,7 @@ final class WorkspaceController
                 ? implode(', ', $purchaseDetails->get($doc->id)['items'] ?? [])
                 : $lines->get($doc->id)?->first()?->description;
             return ['number' => Books::voucherNumber($doc->id), 'reference' => $doc->payment_reference ?: $doc->reference,
+                'editable_id' => in_array($doc->kind, Books::TREASURY_KINDS, true) ? (int) $doc->id : null,
                 'party' => $doc->party, 'purpose' => $purpose, 'category' => $doc->category_name,
                 'day' => $doc->paid_on, 'amount' => $doc->amount / 100,
                 'method' => Books::EXPENSE_PAYMENT_METHODS[$doc->payment_method]
@@ -202,6 +204,8 @@ final class WorkspaceController
                 'day' => $this->workDay($request),
                 'day-update' => $this->dayUpdate($request),
                 'settings' => $this->saveSettings($request),
+                'treasury-edit' => $this->editTreasuryDocument($request),
+                'treasury-delete' => $this->deleteTreasuryDocument($request),
                 'treasury-category' => $this->addTreasuryCategory($request),
                 'receipt', 'voucher', 'expense' => $this->treasuryDocument($request, $operation),
                 default => abort(404),
@@ -236,11 +240,55 @@ final class WorkspaceController
         return ['saved' => true];
     }
 
+    public function treasuryRecord(int $id): JsonResponse
+    {
+        return response()->json($this->books->treasuryRecord($id))->header('Cache-Control', 'private, no-store');
+    }
+
+    private function editTreasuryDocument(Request $request): array
+    {
+        $target = $this->treasuryChangeTarget($request);
+        $record = $this->books->treasuryRecord($target['id']);
+        $data = $this->treasuryInput($request, $record['income'] ? 'receipt' : 'expense', creating: false);
+        $this->books->updateTreasuryDocument($target['id'], $target['version'], $request->user()->id, $data);
+
+        return ['saved' => true];
+    }
+
+    private function deleteTreasuryDocument(Request $request): array
+    {
+        $target = $this->treasuryChangeTarget($request);
+        $this->books->deleteTreasuryDocument($target['id'], $target['version'], $request->user()->id);
+
+        return ['deleted' => true];
+    }
+
+    private function treasuryChangeTarget(Request $request): array
+    {
+        return $request->validate([
+            'id' => ['required', 'integer', 'min:1'],
+            'version' => ['required', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
+        ]);
+    }
+
     private function treasuryDocument(Request $request, string $operation): array
     {
         $income = $operation === 'receipt';
-        $data = $request->validate([
-            'request_id' => ['required', 'uuid'],
+        $data = $this->treasuryInput($request, $operation);
+        $data['method'] ??= 'cash';
+        $kind = $income ? 'receipt' : ($data['method'] === 'cash' ? 'voucher' : 'expense');
+        $document = $this->books->treasuryDocument($kind, $data);
+
+        return $document + ($income
+            ? ['url' => route('receipts.show', $document['id']), 'number' => Books::receiptNumber($document['id'])]
+            : ['url' => route('vouchers.show', $document['id']), 'number' => Books::voucherNumber($document['id'])]);
+    }
+
+    private function treasuryInput(Request $request, string $operation, bool $creating = true): array
+    {
+        $income = $operation === 'receipt';
+        return $request->validate([
+            'request_id' => $creating ? ['required', 'uuid'] : ['exclude'],
             'party' => ['required', 'string', 'max:160'],
             'purpose' => ['required_without:category_id', 'nullable', 'string', 'max:160'],
             'notes' => ['nullable', 'string', 'max:1200'],
@@ -262,13 +310,6 @@ final class WorkspaceController
             'payment_reference.required_if' => 'Masukkan nombor cek.',
             'account.required_if' => 'Pilih akaun bank untuk bayaran cek.',
         ]);
-        $data['method'] ??= 'cash';
-        $kind = $income ? 'receipt' : ($data['method'] === 'cash' ? 'voucher' : 'expense');
-        $document = $this->books->treasuryDocument($kind, $data);
-
-        return $document + ($income
-            ? ['url' => route('receipts.show', $document['id']), 'number' => Books::receiptNumber($document['id'])]
-            : ['url' => route('vouchers.show', $document['id']), 'number' => Books::voucherNumber($document['id'])]);
     }
 
     private function customer(Request $request): array
