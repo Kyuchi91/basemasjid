@@ -316,13 +316,292 @@ async function statementMotif(source, tiles) {
     }
 }
 
+const annualMonths = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+
+function buildAnnualStatementPdf(pdf, statement, logo) {
+    const { accent, ink, muted, header, wash, stripe } = statementPalette(statement.theme);
+    const year = statement.year ?? statement.title.match(/\d{4}$/)?.[0] ?? '';
+    const margin = 11;
+    let pageCount = 0;
+    let width, height, right, top, bottom;
+    let signers;
+
+    function font(size, bold = false, color = ink, family = 'helvetica') {
+        pdf.setFont(family, bold ? 'bold' : 'normal');
+        pdf.setFontSize(size);
+        pdf.setTextColor(color);
+    }
+
+    function fit(value, x, y, maxWidth, size, bold = false, align = 'left', color = ink, family = 'helvetica') {
+        font(size, bold, color, family);
+        const text = String(value ?? '');
+        const actual = pdf.getTextWidth(text);
+        if (actual > maxWidth) pdf.setFontSize(size * maxWidth / actual);
+        pdf.text(text, x, y, { align });
+    }
+
+    function begin(title, portrait = false, continuation = false) {
+        if (pageCount++) pdf.addPage('a4', portrait ? 'portrait' : 'landscape');
+        width = pdf.internal.pageSize.getWidth() - 2 * margin;
+        height = pdf.internal.pageSize.getHeight();
+        right = margin + width;
+
+        if (logo) {
+            const scale = 15 / Math.max(logo.width, logo.height);
+            pdf.addImage(logo.data, 'PNG', margin + 1, 11, logo.width * scale, logo.height * scale);
+        }
+        const center = margin + width / 2;
+        fit(statement.mosque.toLocaleUpperCase('ms'), center, 17, width - 39, 21, true, 'center', ink, 'times');
+        font(9.2);
+        const particulars = (statement.particulars ?? []).filter(Boolean).join('  ·  ');
+        const address = pdf.splitTextToSize(particulars, width - 39).filter(Boolean);
+        address.forEach((line, index) => pdf.text(line, center, 22 + index * 3.8, { align: 'center' }));
+        const separator = Math.max(27, 22 + address.length * 3.8);
+        pdf.setDrawColor(accent);
+        pdf.setLineWidth(0.55);
+        pdf.line(margin, separator, right, separator);
+        fit(title.toLocaleUpperCase('ms') + ' ' + year, center, separator + 7, width - 2, 16, true, 'center', ink, 'times');
+        fit(statement.period + '  ·  Amaun dalam RM' + (continuation ? '  ·  Sambungan' : ''), center, separator + 12,
+            width, 8.7, false, 'center', muted);
+
+        font(8.5);
+        signers = [
+            ['Disediakan oleh', statement.preparedBy],
+            ['Disahkan oleh', statement.verifiedBy],
+        ].map(([label, values]) => ({
+            label,
+            lines: [...(values ?? []), statement.mosque].filter(Boolean).flatMap(value => pdf.splitTextToSize(value, width / 2 - 9)),
+        }));
+        top = separator + 16;
+        bottom = height - 36 - 3.3 * Math.max(...signers.map(({lines}) => lines.length));
+    }
+
+    function approval(y) {
+        const span = Math.min(63, width / 2 - 6);
+        signers.forEach(({label, lines}, index) => {
+            const x = index === 0 ? margin + 1 : right - span - 1;
+            font(9.5, true);
+            pdf.text(label, x, y);
+            pdf.setDrawColor(accent);
+            pdf.setLineWidth(0.24);
+            pdf.line(x, y + 10, x + span, y + 10);
+            lines.forEach((line, index) => {
+                font(8.5, index === 0);
+                pdf.text(line, x, y + 14 + index * 3.3);
+            });
+        });
+    }
+
+    function drawGrid(titles, rows, total, widths, friday) {
+        const bodyFont = friday ? 10 : titles.length > 13 ? 7.8 : 8.8;
+        const offsets = widths.map((_, i) => margin + widths.slice(0, i).reduce((sum, value) => sum + value, 0));
+        const labels = titles.map((label, i) => {
+            font(bodyFont, true);
+            const maxWidth = widths[i] - 2.5;
+            const longestWord = Math.max(...label.split(/\s+/).map(word => pdf.getTextWidth(word)));
+            const size = Math.max(7, Math.min(bodyFont, bodyFont * maxWidth / longestWord));
+            font(size, true);
+            return { lines: pdf.splitTextToSize(label, maxWidth), size };
+        });
+        const headerHeight = Math.max(10, Math.max(...labels.map(label => label.lines.length)) * 3.15 + 3.4);
+        const rowHeight = Math.min(friday ? 13.1 : 8, (bottom - top - headerHeight) / (rows.length + 1));
+        let y = top;
+        pdf.setDrawColor(accent);
+        pdf.setLineWidth(0.18);
+
+        function cell(i, height, fill) {
+            if (fill) pdf.setFillColor(fill);
+            const left = offsets[i];
+            pdf.rect(left, y, widths[i], height, fill ? 'FD' : 'S');
+        }
+
+        labels.forEach(({lines, size}, i) => {
+            cell(i, headerHeight, header);
+            font(size, true);
+            const first = y + (headerHeight - (lines.length - 1) * 3.15) / 2 + 0.9;
+            lines.forEach((line, j) => pdf.text(line, offsets[i] + widths[i] / 2, first + j * 3.15, { align: 'center' }));
+        });
+        y += headerHeight;
+
+        const totalX = offsets.at(-1);
+        const lines = friday ? rows : [...rows, total];
+        lines.forEach((row, index) => {
+            const footer = index === rows.length;
+            row.forEach((value, i) => {
+                const last = i === row.length - 1;
+                cell(i, rowHeight, footer ? header : last ? wash : index % 2 ? stripe : null);
+                const left = i === 0;
+                fit(footer ? value : value === '—' ? '' : value,
+                    offsets[i] + (left ? 2 : widths[i] - 1.5), y + rowHeight / 2 + (bodyFont * 0.115), widths[i] - 3.2,
+                    bodyFont, footer || left || last, left ? 'left' : 'right');
+            });
+            y += rowHeight;
+        });
+
+        if (friday) {
+            pdf.setFillColor(header);
+            pdf.rect(margin, y, totalX - margin, rowHeight, 'FD');
+            cell(titles.length - 1, rowHeight, header);
+            fit('JUMLAH KESELURUHAN', margin + 3, y + rowHeight / 2 + 1.2, totalX - margin - 6, 11.5, true);
+            fit(total.at(-1), right - 1.8, y + rowHeight / 2 + 1.2, widths.at(-1) - 3.6, 11.5, true, 'right');
+            y += rowHeight;
+        }
+        pdf.setLineWidth(0.5);
+        pdf.rect(margin, top, width, y - top);
+        pdf.line(totalX, top, totalX, y);
+        pdf.line(margin, y - rowHeight, right, y - rowHeight);
+        return y;
+    }
+
+    function matrix(table) {
+        const split = table.rows.length > 15;
+        for (let start = 0; start < Math.max(1, table.rows.length); start += 15) {
+            begin(table.title, false, start > 0);
+            const categories = table.rows.slice(start, start + 15);
+            const first = 27;
+            const last = 23;
+            const middle = (width - first - last) / Math.max(1, categories.length);
+            const y = drawGrid(
+                ['Bulan', ...categories.map(row => row[0]), 'Jumlah Bulanan'],
+                annualMonths.map((month, i) => [month, ...categories.map(row => row[i + 1]), table.total[i + 1]]),
+                ['Jumlah Setahun', ...categories.map(row => row.at(-1)), table.total.at(-1)],
+                categories.length ? [first, ...categories.map(() => middle), last] : [first, width - first],
+                false,
+            );
+            if (split || !categories.length) {
+                font(8, false, muted);
+                pdf.text(split ? `Kategori ${start + 1}–${start + categories.length} daripada ${table.rows.length}. Jumlah meliputi semua kategori.`
+                    : 'Tiada catatan bagi tahun ini.', margin, y + 4.8);
+            }
+            approval(y + 12);
+        }
+    }
+
+    function weekly(table) {
+        begin(table.title, true);
+        const omitLastWeek = table.headers.length > 7 && table.total.at(-2) === '0.00';
+        const values = row => omitLastWeek ? [...row.slice(0, -2), row.at(-1)] : row;
+        const labels = values(table.headers);
+        const weeks = labels.length - 2;
+        const firstWidth = 34;
+        const lastWidth = 30;
+        const y = drawGrid(['Bulan', ...labels.slice(1, -1), 'Jumlah Bulanan'],
+            table.rows.map(values), ['Jumlah Setahun', ...values(table.total).slice(1)],
+            [firstWidth, ...Array(weeks).fill((width - firstWidth - lastWidth) / weeks), lastWidth], true);
+        fit('Minggu Isnin–Ahad mengikut tarikh catatan. Minggu separa dikira dalam bulan masing-masing.',
+            margin, y + 5.2, width, 8.1, false, 'left', muted);
+        approval(y + 13);
+    }
+
+    function cashSummary(summary, accounts, income, expense) {
+        const heading = (label) => [label, '', 'heading'];
+        const total = (label, value) => [label, value, 'total'];
+        const categoryRows = table => table.rows.flatMap((row, index) => [
+            [row[0], row.at(-1), 'category', String(index + 1)],
+            ...(/^Kutipan Jumaat$/i.test(row[0]) && table.group === 'income'
+                ? annualMonths.map((month, i) => [month, row[i + 1], 'month']) : []),
+        ]);
+        const amount = text => Math.round(Number(text.replaceAll(',', '')) * 100);
+        const money = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const leftTotal = money.format((amount(accounts.total[1]) + amount(income.total.at(-1))) / 100);
+        const rightTotal = money.format((amount(accounts.total[2]) + amount(expense.total.at(-1))) / 100);
+        const sections = [
+            { label: 'PENERIMAAN', rows: [
+                heading('Baki awal tahun'), ...accounts.rows.map(([name, opening]) => [name, opening]),
+                total('Jumlah baki awal', accounts.total[1]),
+                heading('Pendapatan tahun ini'), ...categoryRows(income),
+                total('Jumlah pendapatan', income.total.at(-1)),
+            ], final: total('JUMLAH BAKI AWAL DAN PENERIMAAN', leftTotal) },
+            { label: 'PENGELUARAN', rows: [
+                heading('Perbelanjaan tahun ini'), ...categoryRows(expense),
+                total('Jumlah perbelanjaan', expense.total.at(-1)),
+                heading('Baki akhir tahun'), ...accounts.rows.map(([name, , closing]) => [name, closing]),
+                total('Jumlah baki akhir', accounts.total[2]),
+            ], final: total('JUMLAH PENGELUARAN DAN BAKI AKHIR', rightTotal) },
+        ];
+
+        let continuation = false;
+        do {
+            begin('Penyata Pendapatan dan Perbelanjaan', false, continuation);
+            const sideWidth = width / 2;
+            const start = top + 13;
+            const rowHeight = 3.6;
+            const capacity = Math.floor((bottom - start - 7) / rowHeight);
+            const shown = sections.map(section => section.rows.splice(0, Math.max(1, capacity)));
+            const lastPage = sections.every(section => !section.rows.length);
+            const end = start + Math.max(...shown.map(rows => rows.length)) * rowHeight;
+            sections.forEach((section, side) => {
+                const x = margin + side * sideWidth;
+                const columns = [x, x + 9, x + sideWidth - 56, x + sideWidth - 28, x + sideWidth];
+                pdf.setDrawColor(accent);
+                pdf.setLineWidth(0.18);
+                pdf.setFillColor(header);
+                pdf.rect(x, top, sideWidth, 6.5, 'FD');
+                fit(section.label, x + sideWidth / 2, top + 4.5, sideWidth - 3, 10, true, 'center');
+                ['Bil.', 'Butiran', 'Amaun', 'Jumlah'].forEach((label, i) => {
+                    pdf.rect(columns[i], top + 6.5, columns[i + 1] - columns[i], 6.5, 'S');
+                    fit(label, (columns[i] + columns[i + 1]) / 2, top + 10.9, columns[i + 1] - columns[i] - 1, 8.3, true, 'center');
+                });
+                pdf.rect(x, start, sideWidth, end - start, 'S');
+                columns.slice(1, -1).forEach(column => pdf.line(column, start, column, end));
+
+                shown[side].forEach(([label, value, kind, number], i) => {
+                    const y = start + i * rowHeight;
+                    const highlighted = kind === 'heading' || kind === 'total';
+                    if (highlighted) {
+                        pdf.setFillColor(wash);
+                        pdf.rect(x, y, sideWidth, rowHeight, 'FD');
+                        columns.slice(1, -1).forEach(column => pdf.line(column, y, column, y + rowHeight));
+                    }
+                    const inset = kind === 'month' ? 5 : 1.5;
+                    fit(label, columns[1] + inset, y + 2.55, columns[2] - columns[1] - inset - 1, 8.1, highlighted || kind === 'category');
+                    if (number) fit(number, x + 4.5, y + 2.55, 8, 8.1, false, 'center');
+                    if (value && value !== '—') fit(value, columns[kind === 'total' ? 4 : 3] - 1.6, y + 2.55, 25, 8.1, highlighted, 'right');
+                });
+
+                if (lastPage) {
+                    pdf.setFillColor(header);
+                    pdf.rect(x, end, sideWidth, 7, 'FD');
+                    pdf.line(columns[3], end, columns[3], end + 7);
+                    fit(section.final[0], x + 2, end + 4.8, columns[3] - x - 4, 8.5, true);
+                    fit(section.final[1], columns[4] - 1.6, end + 4.8, 25, 9.5, true, 'right');
+                }
+                pdf.setLineWidth(0.5);
+                pdf.rect(x, top, sideWidth, end - top + (lastPage ? 7 : 0));
+            });
+            if (lastPage) {
+                fit('Lebihan / (Kurangan) tunai  RM ' + summary.rows[3][1] + '   ·   Pindahan antara akaun sendiri dikecualikan.',
+                    margin, end + 12, width, 8.3, true, 'left', muted);
+                approval(end + 18);
+            }
+            continuation = true;
+        } while (sections.some(section => section.rows.length));
+    }
+
+    const [summary, accounts, income, expense, friday] = statement.tables;
+    const only = statement.annualGroup;
+    if (!only || only === 'summary') cashSummary(summary, accounts, income, expense);
+    if (!only || only === 'income') matrix(income);
+    if (!only || only === 'expense') matrix(expense);
+    if (!only || only === 'friday') weekly(friday);
+
+    for (let page = 1; page <= pageCount; page++) {
+        pdf.setPage(page);
+        const pageRight = pdf.internal.pageSize.getWidth() - margin;
+        const y = pdf.internal.pageSize.getHeight() - 7;
+        font(7.5, false, muted);
+        pdf.text('Base Masjid', margin, y);
+        pdf.text(`Muka surat ${page} / ${pageCount}`, pageRight, y, { align: 'right' });
+    }
+    pdf.setProperties({ title: statement.title, subject: statement.period, author: statement.mosque });
+}
+
 function buildStatementPdf(pdf, statement, logo, motif) {
     const title = statement.title ?? 'Penyata Bulanan';
     const scoped = statement.scope === 'income' || statement.scope === 'expense';
     const income = statement.scope === 'income';
     const friday = statement.scope === 'friday';
     const annual = statement.scope === 'annual';
-    const pack = annual && Array.isArray(statement.tables) && statement.tables.length > 0;
     const cashflow = !scoped && !friday && !annual;
     const margin = 14;
     const pageWidth = pdf.internal.pageSize.getWidth();
@@ -331,18 +610,18 @@ function buildStatementPdf(pdf, statement, logo, motif) {
     const width = right - margin;
     const bottom = pageHeight - 22;
     const { accent, ink, muted, rule, wash, header, stripe } = statementPalette(statement.theme);
-    let rowFont = 8.5;
-    const lineHeight = pack ? 3.2 : 4.15;
-    const padding = pack ? 0.9 : 2.15;
+    const rowFont = 8.5;
+    const lineHeight = 4.15;
+    const padding = 2.15;
     const columnWidths = annual ? [width - 38, 38] : friday ? [33, width - 69, 36]
         : scoped ? [22, 72, width - 123, 29] : [22, 57, 39, 21, 21, width - 160];
     const commonHeaders = ['Tarikh', 'Butiran / Kategori', 'Akaun / Kaedah'];
-    let headers = annual ? ['Butiran / Akaun', 'Amaun (RM)'] : friday ? ['Minggu', 'Tempoh', 'Kutipan (RM)']
+    const headers = annual ? ['Butiran / Akaun', 'Amaun (RM)'] : friday ? ['Minggu', 'Tempoh', 'Kutipan (RM)']
         : scoped ? [...commonHeaders, income ? 'Masuk (RM)' : 'Keluar (RM)']
             : [...commonHeaders, 'Masuk (RM)', 'Keluar (RM)', 'Baki (RM)'];
-    let tableTitle = annual ? 'RINGKASAN KEWANGAN TAHUNAN'
+    const tableTitle = annual ? 'RINGKASAN KEWANGAN TAHUNAN'
         : friday ? 'KUTIPAN JUMAAT MENGIKUT MINGGU' : 'AKTIVITI ALIRAN TUNAI';
-    let columns = tableColumns(columnWidths, annual ? 1 : friday ? 2 : 3);
+    const columns = tableColumns(columnWidths, annual ? 1 : friday ? 2 : 3);
     let y;
     let tableStart;
 
@@ -372,7 +651,7 @@ function buildStatementPdf(pdf, statement, logo, motif) {
         if (newPage) pdf.addPage();
         const top = 12;
         const left = margin + (logo ? 28 : 7);
-        const motifScale = motif ? Math.min((continued ? 31 : 45) / motif.width, (continued ? 24 : pack ? 26 : 34) / motif.height) : 0;
+        const motifScale = motif ? Math.min((continued ? 31 : 45) / motif.width, (continued ? 24 : 34) / motif.height) : 0;
         const motifWidth = motif ? motif.width * motifScale : 0;
         const motifHeight = motif ? motif.height * motifScale : 0;
         const textWidth = right - motifWidth - left - 5;
@@ -380,7 +659,7 @@ function buildStatementPdf(pdf, statement, logo, motif) {
         const name = wrap(statement.mosque, textWidth);
         font(8.5, false, muted);
         const particulars = continued ? [] : wrap(statement.particulars, textWidth);
-        const mastheadHeight = Math.max(continued ? 24 : pack ? 26 : 34, 12 + name.length * 5.1 + particulars.length * 3.8);
+        const mastheadHeight = Math.max(continued ? 24 : 34, 12 + name.length * 5.1 + particulars.length * 3.8);
         pdf.setFillColor(wash);
         pdf.rect(margin, top, width, mastheadHeight, 'F');
         if (motif) pdf.addImage(motif.data, 'PNG', right - motifWidth, top, motifWidth, motifHeight, 'statement-motif');
@@ -468,47 +747,10 @@ function buildStatementPdf(pdf, statement, logo, motif) {
     for (const signature of signatures) {
         signature.lines = wrap([...signature.values, statement.mosque], (width - 22) / 2);
     }
-    const signatureGap = pack ? 10 : 14;
-    const approvalHeight = (pack ? 24 : 40) + Math.max(...signatures.map(signature => signature.lines.length)) * 4.3;
-    const approvalBottom = pack ? pageHeight - 17 : bottom;
+    const signatureGap = 14;
+    const approvalHeight = 40 + Math.max(...signatures.map(signature => signature.lines.length)) * 4.3;
 
-    if (pack) {
-        let priorGroup = null;
-        for (const [index, table] of statement.tables.entries()) {
-            headers = table.headers;
-            tableTitle = statement.annualGroup && table.group !== 'summary' ? 'PECAHAN BULANAN' : table.title;
-            const matrix = table.group === 'income' || table.group === 'expense';
-            const firstWidth = matrix ? 52 : table.group === 'friday' ? 42 : width - 40 * (headers.length - 1);
-            const finalWidth = matrix ? 26 : table.group === 'friday' ? 30 : 40;
-            const middleWidth = (width - firstWidth - finalWidth) / Math.max(1, headers.length - 2);
-            columns = tableColumns([firstWidth, ...Array(headers.length - 2).fill(middleWidth), finalWidth], 1);
-            rowFont = matrix ? 7.6 : 8.5;
-
-            if (table.group !== priorGroup) {
-                pageHeader(true, priorGroup !== null, false);
-            } else if (y + 25 > bottom) {
-                pageHeader(true, true, false);
-            } else {
-                y += 4;
-                tableHeader();
-            }
-
-            if (table.rows.length === 0) transactionRow(['Tiada catatan dalam tahun ini.']);
-            table.rows.forEach((row, index) => transactionRow(row, false, index % 2 === 1));
-            const lastTable = index === statement.tables.length - 1;
-            const remainingHeight = lineHeight + 2 * padding + (table.note ? 9 : 0);
-            if (lastTable && y + remainingHeight + approvalHeight > approvalBottom) pageHeader(true, true);
-            transactionRow(table.total, true);
-            if (table.note) {
-                if (y + 9 > bottom) pageHeader(false, true);
-                y += 5;
-                font(8, false, muted);
-                pdf.text(table.note, margin, y);
-                y += 4;
-            }
-            priorGroup = table.group;
-        }
-    } else if (annual) {
+    if (annual) {
         pageHeader(true);
         for (const section of statement.sections) {
             if (y + 2 * (lineHeight + 2 * padding) > bottom) pageHeader(true, true);
@@ -529,10 +771,10 @@ function buildStatementPdf(pdf, statement, logo, motif) {
         transactionRow(totals, true);
     }
 
-    const note = pack ? '' : (annual || friday) ? statement.note
+    const note = (annual || friday) ? statement.note
         : scoped ? 'Merangkumi semua akaun tunai dan bank bagi bulan yang dipilih. Pindahan dalaman dikecualikan.'
         : 'Baki merangkumi tunai dan semua akaun bank. Pindahan dalaman tidak mengubah jumlah baki.';
-    if (y + approvalHeight > approvalBottom) pageHeader(false, true);
+    if (y + approvalHeight > bottom) pageHeader(false, true);
     y += 6;
     if (note) {
         font(8, false, muted);
@@ -584,19 +826,21 @@ async function downloadStatementPdf(button) {
             const names = { summary: 'Ringkasan', income: 'Pendapatan', expense: 'Perbelanjaan', friday: 'Kutipan-Jumaat' };
             const year = statement.year ?? statement.title?.match(/\d{4}$/)?.[0];
             const title = group === 'summary' ? 'Ringkasan Kewangan Tahunan' : tables[0].title;
-            statement = { ...statement, tables, annualGroup: group, title: year ? title + ' ' + year : title,
+            statement = { ...statement, annualGroup: group, title: year ? title + ' ' + year : title,
                 filename: statement.filename + '-' + names[group] };
         }
         const filename = statement.filename || button.dataset.statementDownload;
         if (!filename) throw new Error('Statement filename missing.');
+        const annualPack = statement.scope === 'annual' && statement.tables?.length;
         const [, logo, motif] = await Promise.all([
             loadDocumentLibrary('jspdf-4.2.1'),
             statementImage(statement.logo),
-            statementMotif(statement.motif, statementPalette(statement.theme).tiles),
+            annualPack ? null : statementMotif(statement.motif, statementPalette(statement.theme).tiles),
         ]);
-        const orientation = statement.tables?.length ? 'landscape' : 'portrait';
+        const orientation = annualPack && group !== 'friday' ? 'landscape' : 'portrait';
         const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation, compress: true });
-        buildStatementPdf(pdf, statement, logo, motif);
+        if (annualPack) buildAnnualStatementPdf(pdf, statement, logo);
+        else buildStatementPdf(pdf, statement, logo, motif);
         pdf.save(filename + '.pdf');
         if (status) status.textContent = '';
     } catch {
