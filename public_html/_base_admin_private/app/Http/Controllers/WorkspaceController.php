@@ -114,7 +114,7 @@ final class WorkspaceController
                 'id' => (int) $doc->id, 'supplier' => $doc->party, 'reference' => $doc->reference,
                 'items' => $this->decode($doc->items), 'category' => $doc->category ?? 'Other', 'day' => $doc->issued_on,
                 'amount' => $doc->amount / 100, 'paid' => $doc->paid_on !== null,
-                'voucher_url' => $doc->paid_on && $doc->paid_account === Books::CASH ? route('vouchers.show', $doc->id) : null,
+                'voucher_url' => $doc->paid_on ? route('vouchers.show', $doc->id) : null,
             ]);
         $products = DB::table('workspace_products')->orderByDesc('id')->get()->map(fn ($product) => [
             'id' => (int) $product->id, 'name' => $product->name, 'price' => $product->price / 100,
@@ -154,14 +154,15 @@ final class WorkspaceController
             $purpose = $doc->kind === 'supplier'
                 ? implode(', ', $purchaseDetails->get($doc->id)['items'] ?? [])
                 : $lines->get($doc->id)?->first()?->description;
-            return ['number' => $cash ? Books::voucherNumber($doc->id) : ($doc->payment_reference ?: $doc->reference),
+            return ['number' => Books::voucherNumber($doc->id), 'reference' => $doc->payment_reference ?: $doc->reference,
                 'party' => $doc->party, 'purpose' => $purpose, 'category' => $doc->category_name,
                 'day' => $doc->paid_on, 'amount' => $doc->amount / 100,
-                'method' => Books::PAYMENT_METHODS[$doc->payment_method] ?? ($cash ? 'Cash' : 'Bank'),
+                'method' => Books::EXPENSE_PAYMENT_METHODS[$doc->payment_method]
+                    ?? Books::PAYMENT_METHODS[$doc->payment_method] ?? ($cash ? 'Cash' : 'Bank transfer'),
                 'account' => $cash ? null : $bankNames->get($doc->paid_account),
-                'url' => $cash ? route('vouchers.show', $doc->id) : null];
+                'url' => route('vouchers.show', $doc->id)];
         });
-        $vouchers = $expenses->whereNotNull('url')->values();
+        $vouchers = $expenses;
         $treasuryAccounts = DB::table('accounts')->whereIn('type', ['income', 'expense'])->orderBy('code')->get(['code', 'name', 'type']);
         $treasuryCategories = TreasuryCategories::query()->orderBy('treasury_categories.name')->get([
             'treasury_categories.id', 'treasury_categories.name', 'treasury_categories.account_code', 'accounts.type',
@@ -250,21 +251,24 @@ final class WorkspaceController
             'category_id' => ['required_without:category', 'nullable', 'integer', 'min:1'],
             'method' => match ($operation) {
                 'voucher' => ['exclude'],
-                'expense' => ['required', Rule::in(['cash', 'bank'])],
+                'expense' => ['required', Rule::in(array_keys(Books::EXPENSE_PAYMENT_METHODS))],
                 default => ['required', Rule::in(array_keys(Books::PAYMENT_METHODS))],
             },
-            'payment_reference' => ['nullable', 'string', 'max:120'],
-            'account' => $operation === 'voucher' ? ['exclude'] : ['nullable', Rule::in(Books::cashAccounts()->pluck('code')->all())],
+            'payment_reference' => ['required_if:method,cheque', 'nullable', 'string', 'max:120'],
+            'account' => $operation === 'voucher' ? ['exclude'] : [
+                'required_if:method,cheque', 'nullable', Rule::in(Books::cashAccounts()->pluck('code')->all()),
+            ],
+        ], [
+            'payment_reference.required_if' => 'Masukkan nombor cek.',
+            'account.required_if' => 'Pilih akaun bank untuk bayaran cek.',
         ]);
         $data['method'] ??= 'cash';
         $kind = $income ? 'receipt' : ($data['method'] === 'cash' ? 'voucher' : 'expense');
         $document = $this->books->treasuryDocument($kind, $data);
 
-        return $document + match ($kind) {
-            'receipt' => ['url' => route('receipts.show', $document['id']), 'number' => Books::receiptNumber($document['id'])],
-            'voucher' => ['url' => route('vouchers.show', $document['id']), 'number' => Books::voucherNumber($document['id'])],
-            default => ['url' => null, 'number' => null],
-        };
+        return $document + ($income
+            ? ['url' => route('receipts.show', $document['id']), 'number' => Books::receiptNumber($document['id'])]
+            : ['url' => route('vouchers.show', $document['id']), 'number' => Books::voucherNumber($document['id'])]);
     }
 
     private function customer(Request $request): array

@@ -74,16 +74,25 @@
     .book-main .panel { background: none; box-shadow: none; margin: 12px 0; break-inside: auto; }
     .book-table { overflow: visible; }
     .book-report { break-inside: avoid; }
+    .voucher-payment, .payment-voucher .book-invoice-total { break-inside: avoid; }
     .book-statement tr { break-inside: avoid; }
 }
 
 .payment-voucher{margin-inline:auto;width:min(100%,760px)}
-.voucher-header{padding-bottom:16px;border-bottom:2px solid var(--line)}
-.voucher-brand{display:flex;gap:12px;align-items:center}
+.voucher-header{padding-bottom:16px;border-bottom:2px solid var(--line);align-items:flex-start}
+.voucher-brand{display:flex;gap:12px;align-items:center;overflow-wrap:anywhere}
 .voucher-brand img{flex:none;object-fit:contain}
-.payment-voucher .book-invoice-total{margin-top:16px}
-.voucher-signatures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:56px;break-inside:avoid}
-.voucher-signatures span{padding-top:7px;border-top:1px solid currentColor}
+.voucher-number{text-align:right}
+.voucher-number p{font-weight:800;letter-spacing:.04em}
+.voucher-payment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;padding:14px;background:var(--head);border-radius:6px;overflow-wrap:anywhere}
+.voucher-payee{grid-column:1/-1}
+.voucher-payee dd{font-weight:800}
+.payment-voucher .book-invoice-total{margin-top:16px;font-variant-numeric:tabular-nums}
+.voucher-signatures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:56px;break-inside:avoid}
+.voucher-signatures span{padding-top:7px;border-top:1px solid currentColor;font-size:.88em}
+@media screen and (max-width:560px) {
+    .book-main .voucher-number{text-align:left}
+}
 
 .statement-header { margin-bottom: 14px; }
 .book-statement .statement-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

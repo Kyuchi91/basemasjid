@@ -238,8 +238,9 @@ final class AccountingTest extends TestCase
         $this->actingAs($this->admin());
         $form = ['party' => 'Pembekal', 'day' => '2024-08-31', 'amount' => '40.00', 'category' => '5900'];
         $bank = [...$form, 'request_id' => (string) Str::uuid(), 'purpose' => 'Bayaran air', 'method' => 'bank'];
-        $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertJsonPath('url', null);
-        $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertJsonPath('url', null);
+        $bankVoucher = $this->postJson('/admin/workspace/expense', $bank)->assertOk()->json();
+        $this->postJson('/admin/workspace/expense', $bank)->assertOk()->assertExactJson($bankVoucher);
+        $this->get($bankVoucher['url'])->assertOk()->assertSee('Bayaran air')->assertSee('Pindahan bank');
         $cash = [...$form, 'request_id' => (string) Str::uuid(), 'purpose' => 'Bayaran alat tulis', 'method' => 'cash'];
         $voucher = $this->postJson('/admin/workspace/expense', $cash)->assertOk()->json();
         $this->get($voucher['url'])->assertOk()->assertSee('Bayaran alat tulis');
@@ -249,10 +250,68 @@ final class AccountingTest extends TestCase
         $this->getJson('/admin/transactions?month=2024-08')->assertOk()
             ->assertJsonPath('month', '2024-08')
             ->assertJsonPath('rows.0.memo', $voucher['number'].' · Bayaran alat tulis')
-            ->assertJsonPath('rows.1.memo', 'Bayaran air');
+            ->assertJsonPath('rows.1.memo', $bankVoucher['number'].' · Bayaran air');
         $this->get('/admin/reports/monthly-statement?month=2024-08')->assertOk()
             ->assertViewHas('closing', -8000)
             ->assertSee('data-statement-download="Penyata-Bulanan-2024-08"', false);
+    }
+
+    public function test_cheque_expense_creates_one_printable_voucher_and_credits_the_selected_bank(): void
+    {
+        $this->actingAs($this->admin());
+        $this->post('/admin/bank-accounts', ['name' => 'Bank Islam Program'])->assertRedirect('/admin/bank-accounts');
+        $bank = Books::bankAccounts()->where('name', 'Bank Islam Program')->value('code');
+        $category = DB::table('treasury_categories')->where('name', 'Saguhati Guru')->first();
+        $form = [
+            'request_id' => (string) Str::uuid(), 'party' => 'Ustaz Ahmad', 'purpose' => 'Ceramah Ramadan',
+            'day' => '2024-03-22', 'amount' => '250.00', 'category_id' => $category->id, 'method' => 'cheque',
+        ];
+        $path = '/admin/workspace/expense';
+        $this->postJson($path, [...$form, 'account' => $bank])->assertUnprocessable()
+            ->assertJsonValidationErrors('payment_reference');
+        $this->postJson($path, [...$form, 'payment_reference' => '000482'])->assertUnprocessable()
+            ->assertJsonValidationErrors('account');
+        $this->postJson($path, [...$form, 'payment_reference' => '000482', 'account' => Books::CASH])->assertUnprocessable()
+            ->assertJsonValidationErrors('account');
+        $this->assertDatabaseCount('journals', 0);
+
+        $form += ['account' => $bank, 'payment_reference' => '000482'];
+        $voucher = $this->postJson($path, $form)->assertOk()->json();
+        $this->postJson($path, $form)->assertOk()->assertExactJson($voucher);
+        $this->assertDatabaseCount('journals', 1);
+        $this->assertDatabaseHas('journal_lines', ['account_code' => $bank, 'debit' => 0, 'credit' => 25000]);
+        $this->assertDatabaseHas('journal_lines', ['account_code' => $category->account_code, 'debit' => 25000, 'credit' => 0]);
+        $this->get($voucher['url'])->assertOk()->assertSee('Baucar Bayaran')->assertSee('No. cek')
+            ->assertSee('000482')->assertSee('Bank Islam Program')->assertSee('Saguhati Guru')->assertSee('Ustaz Ahmad')
+            ->assertSee('data-document-download="'.$voucher['number'].'"', false);
+        $this->getJson('/admin/workspace/data')->assertOk()
+            ->assertJsonPath('expenses.0.number', $voucher['number'])->assertJsonPath('expenses.0.reference', '000482')
+            ->assertJsonPath('expenses.0.url', $voucher['url']);
+        $this->getJson('/admin/transactions?month=2024-03')->assertOk()
+            ->assertJsonPath('rows.0.method', 'Cek')->assertJsonPath('rows.0.cheque_number', '000482')->assertJsonPath('rows.0.paid', 25000);
+        $this->getJson('/admin/reports/expense-statement?month=2024-03')->assertOk()
+            ->assertJsonPath('totalPaid', '250.00')->assertSee('No. cek 000482');
+    }
+
+    public function test_existing_bank_paid_expenses_and_supplier_payments_have_vouchers(): void
+    {
+        $this->actingAs($this->admin());
+        $legacy = DB::table('documents')->insertGetId([
+            'request_id' => (string) Str::uuid(), 'party' => 'Persatuan', 'kind' => 'expense',
+            'issued_on' => '2024-04-01', 'paid_on' => '2024-04-01', 'amount' => 1000, 'paid_account' => Books::BANK,
+            'payment_method' => 'bank', 'payment_reference' => 'FPX-1',
+        ]);
+        DB::table('invoice_lines')->insert([
+            'document_id' => $legacy, 'quantity' => 1, 'unit_price' => 1000, 'description' => 'Sumbangan program',
+        ]);
+        $this->get('/admin/vouchers/'.$legacy)->assertOk()->assertSee('Sumbangan program')->assertSee('FPX-1');
+
+        $supplier = $this->postJson('/admin/workspace/purchase', [
+            'request_id' => (string) Str::uuid(), 'supplier' => 'Pembekal', 'amount' => '12.00', 'items' => ['Peralatan'],
+        ])->assertOk()->json('id');
+        $this->get('/admin/vouchers/'.$supplier)->assertNotFound();
+        $this->postJson('/admin/workspace/payment', ['id' => $supplier, 'paid_on' => today()->toDateString(), 'method' => 'bank'])->assertOk();
+        $this->get('/admin/vouchers/'.$supplier)->assertOk()->assertSee('Pembekal')->assertSee('Peralatan');
     }
 
     public function test_named_bank_accounts_track_qr_receipts_and_do_not_count_internal_transfers_as_income(): void

@@ -38,8 +38,8 @@ function treasuryForm(expense, fridayCollection = false) {
     }).join('');
     const party = fridayCollection ? 'Tabung Jumaat' : '';
     const purpose = fridayCollection ? 'Kutipan Jumaat' : '';
-    modal(expense ? 'Record expense' : fridayCollection ? 'Record Friday collection' : 'Record income', `
-      <label>${expense ? 'Recipient' : 'Received from'}<input id="treasury-party" value="${party}" maxlength="160" required></label>
+    modal(expense ? 'New payment voucher' : fridayCollection ? 'Record Friday collection' : 'Record income', `
+      <label>${expense ? 'Payee or organisation' : 'Received from'}<input id="treasury-party" value="${party}" maxlength="160" required></label>
       <label>Category<select id="treasury-category" required>
         ${fridayCollection ? '' : '<option value="">Choose category</option>'}${categories}
       </select></label>
@@ -47,20 +47,22 @@ function treasuryForm(expense, fridayCollection = false) {
       <label>Payment date<input id="treasury-day" type="date" min="0001-01-01" max="${S.today}" value="${S.today}" required></label>
       <label>Amount (RM)<input id="treasury-amount" type="number" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required></label>
       <label>Payment method<select id="treasury-method" data-bank-picker="treasury-bank">
-        <option value="cash">Cash</option><option value="bank">Bank transfer</option>${expense ? '' : '<option value="qr">QR Code</option>'}
+        <option value="cash">Cash</option><option value="bank">Bank transfer</option>${expense ? '<option value="cheque">Cheque</option>' : '<option value="qr">QR Code</option>'}
       </select></label>
       ${bankAccountField('treasury-bank', 'cash')}
       <label>Reference number (optional)<input id="treasury-reference" maxlength="120"></label>
-      ${expense ? '' : '<label>Additional receipt details (optional)<textarea id="treasury-notes" maxlength="1200" rows="4"></textarea></label>'}`,
-    expense ? 'Save expense' : 'Save receipt', async () => {
+      ${expense ? '<label hidden>Cheque number<input id="treasury-cheque" maxlength="120" required disabled></label>'
+        : '<label>Additional receipt details (optional)<textarea id="treasury-notes" maxlength="1200" rows="4"></textarea></label>'}`,
+    expense ? 'Save voucher' : 'Save receipt', async () => {
         if (!validDialog()) return false;
+        const method = at('treasury-method');
         const result = await saveRecord(operation, {
             request_id: requestId, party: at('treasury-party'), purpose: at('treasury-purpose'),
             day: at('treasury-day'), amount: at('treasury-amount'), category_id: Number(at('treasury-category')),
-            payment_reference: at('treasury-reference'), method: at('treasury-method'),
-            account: at('treasury-method') === 'cash' ? null : at('treasury-bank'),
+            payment_reference: at(method === 'cheque' ? 'treasury-cheque' : 'treasury-reference'), method,
+            account: method === 'cash' ? null : at('treasury-bank'),
             notes: expense ? null : at('treasury-notes'),
-        }, expense ? 'Expense saved.' : 'Receipt saved.');
+        }, expense ? 'Voucher saved.' : 'Receipt saved.');
         $('#dlg').close();
         if (result.url && (expense || !openReceipt(result.number))) location.assign(result.url);
         else if (expense) location.hash = 'expenses';
@@ -365,6 +367,14 @@ document.addEventListener('change', e => {
         const select = document.getElementById(field.dataset.bankPicker);
         select.disabled = field.value === 'cash';
         select.closest('label').hidden = select.disabled;
+    }
+    if (field.id === 'treasury-method' && $('#treasury-cheque')) {
+        const cheque = field.value === 'cheque';
+        const number = $('#treasury-cheque'), reference = $('#treasury-reference');
+        number.disabled = !cheque;
+        number.closest('label').hidden = !cheque;
+        reference.disabled = cheque;
+        reference.closest('label').hidden = cheque;
     }
     if (field.id === 'report-date' && field.value && field.validity.valid) {
         S.rp.v = field.value;

@@ -75,13 +75,14 @@ function receiptList(receipts) {
 
 function treasuryList(expense) {
     const title = expense ? 'Expenses' : 'Income';
-    const action = expense ? 'Record expense' : 'Record income';
+    const action = expense ? 'New payment voucher' : 'Record income';
     const empty = expense ? 'No matching expenses.' : 'No matching receipts.';
     const list = expense ? S.expenses : S.receipts;
     const table = expense
-        ? `<div class="tw"><table><tr><th>Reference</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
-          ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.category, row.method].join(' ').toLowerCase())}">
-          <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}</td><td>${esc(row.party)}</td>
+        ? `<div class="tw"><table><tr><th>Voucher number</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th></tr>
+          ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.category, row.method, row.reference].join(' ').toLowerCase())}">
+          <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}
+            ${row.reference ? `<br><small>${esc(row.reference)}</small>` : ''}</td><td>${esc(row.party)}</td>
           <td>${treasuryDescription(row.purpose, row.category)}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td></tr>`).join('')}</table></div>`
         : receiptList(list);
     return `<div class="toolbar"><h1>${title}</h1>
@@ -121,7 +122,7 @@ function transactionsView() {
     const table = rows.length
         ? `<div class="tw"><table><thead><tr><th>Date</th><th>Description</th><th>Account / Method</th><th>Money in</th><th>Money out</th></tr></thead>
             <tbody>${rows.map(row => `<tr><td>${displayDate(row.day, LANG === 'ms' ? 'ms-MY' : 'en-MY')}</td><td>${treasuryDescription(row.memo, row.category)}</td>
-              <td>${esc(row.account)}${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}</td>
+              <td>${esc(row.account)}${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}${row.cheque_number ? `<br><small>No. cek: ${esc(row.cheque_number)}</small>` : ''}</td>
               <td>${amount(row.received)}</td><td>${amount(row.paid)}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="sub">No transactions for this month.</p>';
     const pager = page > 1 || hasMore

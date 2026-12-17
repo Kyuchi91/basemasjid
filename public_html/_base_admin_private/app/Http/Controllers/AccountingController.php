@@ -6,6 +6,7 @@ use App\Domain\Books;
 use App\Domain\GeminiConnection;
 use App\Domain\Money;
 use App\Domain\StatementPdf;
+use App\Domain\TreasuryCategories;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -84,11 +85,15 @@ final class AccountingController
 
     public function voucher(int $id): View
     {
-        $voucher = $this->books->vouchers()->where('id', $id)->first();
+        $voucher = TreasuryCategories::withDocument($this->books->paidExpenses(), 'documents')
+            ->leftJoin('accounts as paid_account', 'paid_account.code', '=', 'documents.paid_account')
+            ->where('documents.id', $id)
+            ->first(['documents.*', 'paid_account.name as bank_name', 'treasury_category.name as category_name']);
         abort_unless($voucher, 404);
-        $details = $voucher->kind === 'voucher'
-            ? DB::table('invoice_lines')->where('document_id', $id)->pluck('description')->all()
-            : json_decode(DB::table('workspace_purchases')->where('document_id', $id)->value('items') ?? '[]', true);
+
+        $details = $voucher->kind === 'supplier'
+            ? json_decode(DB::table('workspace_purchases')->where('document_id', $id)->value('items') ?? '[]', true)
+            : DB::table('invoice_lines')->where('document_id', $id)->orderBy('id')->pluck('description')->all();
 
         return $this->page('voucher', ['voucher' => $voucher, 'details' => $details ?: ['Bayaran pembekal']]);
     }
@@ -335,7 +340,9 @@ final class AccountingController
             'rows' => $entries->getCollection()->map(fn (object $entry) => [
                 'day' => $entry->posted_on, 'memo' => $entry->memo, 'category' => $entry->category_name,
                 'account' => $entry->account_code === Books::CASH ? 'Tunai' : $entry->account_name,
-                'method' => Books::activityMethod($entry), 'received' => (int) $entry->received, 'paid' => (int) $entry->paid,
+                'method' => Books::activityMethod($entry),
+                'cheque_number' => $entry->payment_method === 'cheque' ? $entry->payment_reference : null,
+                'received' => (int) $entry->received, 'paid' => (int) $entry->paid,
             ]),
         ]);
     }

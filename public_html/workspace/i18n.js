@@ -206,3 +206,11 @@ Object.assign(MS, {
     'Choose ledger account': 'Pilih akaun lejar',
     'Choose category': 'Pilih kategori',
 });
+
+Object.assign(MS, {
+    'New payment voucher': 'Baucar Bayaran Baharu',
+    'Voucher number': 'No. baucar',
+    'Payee or organisation': 'Nama penerima atau organisasi',
+    'Cheque': 'Cek',
+    'Cheque number': 'Nombor cek',
+});

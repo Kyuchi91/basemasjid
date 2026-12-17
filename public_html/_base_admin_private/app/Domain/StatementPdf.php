@@ -61,7 +61,7 @@ final class StatementPdf
                 return [
                     self::date($entry->posted_on),
                     array_values(array_filter([$entry->memo, $entry->party, $entry->categories,
-                        $entry->payment_reference ? 'Ruj. '.$entry->payment_reference : null])),
+                        $entry->payment_reference ? ($entry->payment_method === 'cheque' ? 'No. cek ' : 'Ruj. ').$entry->payment_reference : null])),
                     $accounts->when($entry->method !== '—' && ! $accounts->contains($entry->method),
                         fn ($list) => $list->push($entry->method))->all(),
                     $entry->received ? self::money($entry->received) : '',

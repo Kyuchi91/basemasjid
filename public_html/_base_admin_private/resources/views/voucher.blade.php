@@ -10,6 +10,9 @@
         $workspace = json_decode($branding['workspace'] ?? '{}', true);
         $masjid = $workspace['co'] ?? [];
         $logo = ($workspace['logo'] ?? null) ?: asset('art/mosque.png');
+        $cash = $voucher->paid_account === \App\Domain\Books::CASH;
+        $method = \App\Domain\Books::PAYMENT_LABELS[$voucher->payment_method] ?? ($cash ? 'Tunai' : 'Pindahan bank');
+        $reference = $voucher->payment_reference ?: $voucher->reference;
     @endphp
     <div class="book-heading no-print" lang="ms">
         <a href="{{ route('home') }}#expenses">← Perbelanjaan</a>
@@ -28,14 +31,20 @@
                     @if (!empty($masjid['reg']))<p>No. pendaftaran: {{ $masjid['reg'] }}</p>@endif
                 </div>
             </div>
-            <div><h1>Baucar Bayaran</h1><p>{{ $number }}</p></div>
+            <div class="voucher-number"><h1>Baucar Bayaran</h1><p>{{ $number }}</p></div>
         </header>
-        <dl class="book-invoice-meta">
-            <div><dt>Dibayar kepada</dt><dd>{{ $voucher->party }}</dd></div>
-            <div><dt>Tarikh bayaran</dt><dd>{{ $voucher->paid_on }}</dd></div>
-            <div><dt>Kaedah</dt><dd>Tunai</dd></div>
-            @if ($voucher->payment_reference || $voucher->reference)
-                <div><dt>Rujukan</dt><dd>{{ $voucher->payment_reference ?: $voucher->reference }}</dd></div>
+        <dl class="book-invoice-meta voucher-payment">
+            <div class="voucher-payee"><dt>Dibayar kepada</dt><dd>{{ $voucher->party }}</dd></div>
+            <div><dt>Tarikh bayaran</dt><dd>{{ \Carbon\CarbonImmutable::parse($voucher->paid_on)->format('d/m/Y') }}</dd></div>
+            <div><dt>Kaedah bayaran</dt><dd>{{ $method }}</dd></div>
+            @if (!$cash && $voucher->bank_name)
+                <div><dt>Akaun bank</dt><dd>{{ $voucher->bank_name }}</dd></div>
+            @endif
+            @if ($reference)
+                <div><dt>{{ $voucher->payment_method === 'cheque' ? 'No. cek' : 'No. rujukan' }}</dt><dd>{{ $reference }}</dd></div>
+            @endif
+            @if ($voucher->category_name)
+                <div><dt>Kategori perbelanjaan</dt><dd>{{ $voucher->category_name }}</dd></div>
             @endif
         </dl>
         <div class="book-table"><table>
@@ -43,6 +52,8 @@
             <tbody>@foreach ($details as $detail)<tr><td>{{ $detail }}</td></tr>@endforeach</tbody>
         </table></div>
         <p class="book-invoice-total"><strong>Jumlah dibayar</strong> RM {{ \App\Domain\Money::decimal($voucher->amount, true) }}</p>
-        <div class="voucher-signatures"><span>Disediakan oleh</span><span>Tandatangan penerima</span></div>
+        <div class="voucher-signatures">
+            <span>Disediakan oleh</span><span>Diluluskan oleh</span><span>Tandatangan penerima</span>
+        </div>
     </article>
 @endsection

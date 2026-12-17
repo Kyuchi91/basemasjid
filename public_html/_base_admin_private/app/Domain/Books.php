@@ -27,7 +27,8 @@ final class Books
     }
 
     public const PAYMENT_METHODS = ['cash' => 'Cash', 'bank' => 'Bank', 'qr' => 'QR Code'];
-    public const PAYMENT_LABELS = ['cash' => 'Tunai', 'bank' => 'Pindahan bank', 'qr' => 'Kod QR'];
+    public const EXPENSE_PAYMENT_METHODS = ['cash' => 'Cash', 'bank' => 'Bank transfer', 'cheque' => 'Cheque'];
+    public const PAYMENT_LABELS = ['cash' => 'Tunai', 'bank' => 'Pindahan bank', 'qr' => 'Kod QR', 'cheque' => 'Cek'];
 
     public static function saleNumber(int $id): string
     {
@@ -42,11 +43,6 @@ final class Books
     public static function voucherNumber(int $id): string
     {
         return 'VCR-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
-    }
-
-    public function vouchers(): \Illuminate\Database\Query\Builder
-    {
-        return $this->paidExpenses()->where('paid_account', self::CASH);
     }
 
     public function paidExpenses(): \Illuminate\Database\Query\Builder
@@ -345,12 +341,8 @@ final class Books
                 if ($income) {
                     $this->createReceipt($id, $day, $amount, $payment);
                 }
-                $reference = match ($kind) {
-                    'receipt' => self::receiptNumber($this->receiptId($id)),
-                    'voucher' => self::voucherNumber($id),
-                    default => $payment['payment_reference'],
-                };
-                $memo = $reference ? $reference.' · '.$purpose : $purpose;
+                $number = $income ? self::receiptNumber($this->receiptId($id)) : self::voucherNumber($id);
+                $memo = $number.' · '.$purpose;
                 $this->journal->post($day, Str::substr($memo, 0, 255), $lines, $kind, $id);
             }
 
