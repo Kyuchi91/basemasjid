@@ -3,33 +3,46 @@
 namespace App\Domain;
 
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 final class GeminiConnection
 {
-    private const KEY = 'gemini_api_key';
-
     private const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+    private function userId(): int
+    {
+        $id = Auth::id();
+        abort_unless($id !== null, 401);
+        return (int) $id;
+    }
+
+    private function keys(): Builder
+    {
+        return DB::connection('registry')->table('personal_ai_keys')->where('user_id', $this->userId());
+    }
 
     public function configured(): bool
     {
-        return DB::table('settings')->where('key', self::KEY)->exists();
+        return $this->keys()->exists();
     }
 
     public function save(#[\SensitiveParameter] string $key): void
     {
-        DB::table('settings')->upsert([
-            ['key' => self::KEY, 'value' => Crypt::encryptString($key)],
-        ], ['key'], ['value']);
+        $id = $this->userId();
+        DB::connection('registry')->table('personal_ai_keys')->upsert([[
+            'user_id' => $id, 'ciphertext' => Crypt::encryptString($id.':'.$key), 'updated_at' => now(),
+        ]], ['user_id'], ['ciphertext', 'updated_at']);
     }
 
     public function clear(): void
     {
-        DB::table('settings')->where('key', self::KEY)->delete();
+        $this->keys()->delete();
     }
 
     public function test(): array
@@ -108,8 +121,16 @@ final class GeminiConnection
 
     private function apiKey(): ?string
     {
-        $encrypted = DB::table('settings')->where('key', self::KEY)->value('value');
+        $encrypted = $this->keys()->value('ciphertext');
 
-        return $encrypted === null ? null : Crypt::decryptString($encrypted);
+        if ($encrypted === null) {
+            return null;
+        }
+        $value = Crypt::decryptString($encrypted);
+        $prefix = $this->userId().':';
+        if (! str_starts_with($value, $prefix)) {
+            throw new DecryptException('Key owner mismatch.');
+        }
+        return substr($value, strlen($prefix));
     }
 }

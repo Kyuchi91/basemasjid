@@ -5,17 +5,12 @@ namespace Tests;
 use App\Domain\Books;
 use App\Domain\GeminiConnection;
 use App\Domain\Journal;
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 
-final class ReportAssistantTest extends TestCase
+final class ReportAssistantTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     private const PATH = '/admin/assistant';
 
     private const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent';
@@ -114,7 +109,7 @@ final class ReportAssistantTest extends TestCase
 
     private function signIn(): void
     {
-        $this->actingAs(User::create([
+        $this->actingAs($this->accountingAdmin([
             'name' => 'Admin', 'email' => 'assistant@example.test', 'password' => Hash::make('Local password'),
         ]));
         app(GeminiConnection::class)->save('fake-assistant-key');

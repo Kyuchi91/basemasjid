@@ -4,16 +4,12 @@ namespace Tests;
 
 use App\Domain\Books;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-final class TreasuryChangesTest extends TestCase
+final class TreasuryChangesTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     private const PATH = '/admin/workspace/';
 
     public function test_edit_moves_a_receipt_between_periods_and_keeps_its_document_number(): void
@@ -95,7 +91,7 @@ final class TreasuryChangesTest extends TestCase
 
     private function signIn(): User
     {
-        $user = User::create([
+        $user = $this->accountingAdmin([
             'name' => 'Bendahari', 'email' => 'changes@example.test', 'password' => Hash::make('Local password'),
         ]);
         $this->actingAs($user);

@@ -2,20 +2,15 @@
 
 namespace Tests;
 
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-final class WorkspaceTest extends TestCase
+final class WorkspaceTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     public function test_dashboard_assets_can_be_served_by_the_hostinger_rules(): void
     {
-        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'assets@example.com',
+        $this->actingAs($this->accountingAdmin(['name' => 'Admin', 'email' => 'assets@example.com',
             'password' => Hash::make('Local test password')]));
         $html = $this->get('/admin')->assertOk()->getContent();
         preg_match_all('~(?:src|href)="(/workspace/[^"?]+)~', $html, $assets);
@@ -33,7 +28,7 @@ final class WorkspaceTest extends TestCase
 
     public function test_assistant_uses_a_header_button_and_dialog_in_both_workspace_layouts(): void
     {
-        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'dialog@example.com',
+        $this->actingAs($this->accountingAdmin(['name' => 'Admin', 'email' => 'dialog@example.com',
             'password' => Hash::make('Local test password')]));
 
         foreach (['/admin', '/admin/mobile'] as $path) {
@@ -50,7 +45,7 @@ final class WorkspaceTest extends TestCase
     {
         $path = '/admin/workspace/';
         $this->getJson($path.'data')->assertUnauthorized();
-        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'workspace@example.com',
+        $this->actingAs($this->accountingAdmin(['name' => 'Admin', 'email' => 'workspace@example.com',
             'password' => Hash::make('Local test password')]));
         $day = today()->toDateString();
         $this->getJson($path.'data')->assertOk()->assertJsonCount(0, 'orders');
@@ -104,7 +99,7 @@ final class WorkspaceTest extends TestCase
 
     public function test_daily_wage_records_can_be_updated_and_removed(): void
     {
-        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'payroll@example.com',
+        $this->actingAs($this->accountingAdmin(['name' => 'Admin', 'email' => 'payroll@example.com',
             'password' => Hash::make('Local test password')]));
         $day = today()->toDateString();
         $staff = $this->postJson('/admin/workspace/employee', ['name' => 'Daily Worker', 'position' => 'Picker',

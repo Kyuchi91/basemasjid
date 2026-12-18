@@ -120,3 +120,21 @@
 .annual-table th:not(:first-child),.annual-table td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .annual-table th:first-child{min-width:10em}
 .annual-table tfoot{background:var(--head);border-top:1px solid var(--line)}
+
+/* Shared access */
+.book-login { margin-block: clamp(18px, 7vh, 68px) 24px; }
+.book-login .auth-card { border-radius: 20px 20px 8px 8px; padding: clamp(18px, 5vw, 28px); overflow-wrap: anywhere; }
+.auth-brand { display: flex; align-items: center; gap: 12px; padding-bottom: 15px; margin-bottom: 17px; border-bottom: 1px solid var(--grid); }
+.auth-brand h1 { font-size: 22px; line-height: 1.15; }
+.auth-card h2 { font-size: 23px; margin-bottom: 8px; }
+.auth-step { font-size: 13px; color: var(--muted); font-weight: 800; margin-bottom: 4px; }
+.auth-card .book-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; margin-top: 17px; }
+.auth-card label { margin: 0; }
+.auth-card .book-form input { font-size: 16px; padding: 10px; min-height: 46px; }
+.auth-card .sub { display: block; font-size: 14px; font-weight: 600; }
+.auth-card small.sub { margin-top: 4px; font-size: 13px; }
+.auth-card .auth-code { letter-spacing: .35em; font-variant-numeric: tabular-nums; }
+.auth-card .btn { width: 100%; margin-top: 3px; min-height: 46px; }
+.auth-forgot { justify-self: end; font-size: 14px; }
+.auth-foot { padding-top: 17px; margin-top: 22px; border-top: 1px solid var(--grid); text-align: center; }
+.auth-card a { text-decoration: underline; text-underline-offset: 3px; }

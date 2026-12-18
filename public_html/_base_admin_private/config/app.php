@@ -2,8 +2,8 @@
 
 return [
     'name' => env('APP_NAME', 'Base Masjid'),
-    'version' => 'v1.0.0',
-    'asset_revision' => 'v1.0.0-22',
+    'version' => 'V1.0.0S',
+    'asset_revision' => 'v1.0.0s-1',
     'themes' => [
         'sakura' => 'Emerald',
         'forest' => 'Olive',

@@ -4,22 +4,17 @@ namespace Tests;
 
 use App\Domain\Books;
 use App\Domain\Journal;
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-final class AnnualTreasuryReportTest extends TestCase
+final class AnnualTreasuryReportTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     public function test_annual_pack_reconciles_cash_and_bank_and_keeps_category_and_weekly_detail(): void
     {
         $path = '/admin/reports/annual-statement?year=2025';
         $this->getJson($path)->assertUnauthorized();
-        $this->actingAs(User::create([
+        $this->actingAs($this->accountingAdmin([
             'name' => 'Bendahari', 'email' => 'annual@example.test', 'password' => Hash::make('Local password'),
         ]));
         DB::table('settings')->updateOrInsert(['key' => 'theme'], ['value' => 'apricot']);

@@ -2,18 +2,13 @@
 
 namespace Tests;
 
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Hash;
 
-final class StallPosTest extends TestCase
+final class StallPosTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     public function test_point_of_sale_routes_are_disabled(): void
     {
-        $admin = User::create([
+        $admin = $this->accountingAdmin([
             'name' => 'Treasurer', 'email' => 'admin@example.test', 'password' => Hash::make('a long test password'),
         ]);
 

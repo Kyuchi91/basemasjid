@@ -15,15 +15,15 @@
             "App\\": "app/"
         }
     },
+    "autoload-dev": {
+        "psr-4": { "Tests\\": "tests/" }
+    },
     "scripts": {
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"
         ],
-        "setup": [
-            "@php -r \"is_file('.env') || copy('.env.example', '.env');\"",
-            "@php artisan accounting:initialize"
-        ],
+        "setup": "@php artisan masjid:install",
         "test": "@php vendor/bin/phpunit"
     },
     "config": {

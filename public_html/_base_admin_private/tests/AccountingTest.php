@@ -5,21 +5,17 @@ namespace Tests;
 use App\Domain\Books;
 use App\Domain\Journal;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
-final class AccountingTest extends TestCase
+final class AccountingTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     private function admin(): User
     {
-        return User::create([
+        return $this->accountingAdmin([
             'name' => 'Demo Admin', 'email' => 'admin@example.com', 'password' => Hash::make('Local test password 31'),
         ]);
     }
@@ -382,9 +378,9 @@ final class AccountingTest extends TestCase
         $this->assertNull(session()->getOldInput('gemini_api_key'));
 
         $this->post($path, ['gemini_api_key' => $key])->assertRedirect($path);
-        $encrypted = DB::table('settings')->where('key', 'gemini_api_key')->value('value');
+        $encrypted = DB::connection('registry')->table('personal_ai_keys')->where('user_id', auth()->id())->value('ciphertext');
         $this->assertNotSame($key, $encrypted);
-        $this->assertSame($key, Crypt::decryptString($encrypted));
+        $this->assertSame(auth()->id().':'.$key, Crypt::decryptString($encrypted));
         $this->get($path)->assertOk()->assertSee('Uji Sambungan')->assertDontSee($key)->assertDontSee($encrypted);
         $this->getJson('/admin/workspace/data')->assertOk()->assertDontSee($key)->assertDontSee($encrypted);
 
@@ -395,7 +391,7 @@ final class AccountingTest extends TestCase
             && $request->body() === '');
 
         $this->delete($path)->assertRedirect($path);
-        $this->assertDatabaseMissing('settings', ['key' => 'gemini_api_key']);
+        $this->assertDatabaseMissing('personal_ai_keys', ['user_id' => auth()->id()], 'registry');
     }
 
     public function test_gemini_connection_errors_keep_provider_details_private(): void
@@ -411,7 +407,7 @@ final class AccountingTest extends TestCase
         $this->post($path.'/test')->assertRedirect($path)->assertSessionHasErrors('gemini_api_key');
         $this->get($path)->assertOk()->assertSee('Gemini menolak akses')->assertDontSee('fake-invalid-key');
 
-        DB::table('settings')->where('key', 'gemini_api_key')->update(['value' => 'unreadable']);
+        DB::connection('registry')->table('personal_ai_keys')->where('user_id', auth()->id())->update(['ciphertext' => 'unreadable']);
         $this->post($path.'/test')->assertRedirect($path)->assertSessionHasErrors('gemini_api_key');
         Http::assertSentCount(1);
         $this->get($path)->assertOk()->assertSee('Sila simpan semula kunci API Gemini');
@@ -421,12 +417,12 @@ final class AccountingTest extends TestCase
     {
         $this->post('/admin/settings/statement-signatures', [])->assertRedirect('/admin/login');
         $this->actingAs($this->admin());
-        DB::table('settings')->insert([
+        DB::table('settings')->upsert([
             ['key' => 'company', 'value' => 'Masjid Al-Amanah'],
             ['key' => 'workspace', 'value' => json_encode(['co' => [
                 'reg' => 'MAS-112', 'addr' => 'Jalan Amanah', 'phone' => '03-1234 5678', 'email' => 'masjid@example.test',
             ]], JSON_THROW_ON_ERROR)],
-        ]);
+        ], ['key'], ['value']);
 
         $this->post('/admin/settings/statement-signatures', [
             'treasurer_name' => 'Aminah Hasan', 'treasurer_position' => 'Bendahari Kehormat',

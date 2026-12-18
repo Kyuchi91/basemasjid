@@ -7,7 +7,8 @@
     </div>
     <section class="panel" lang="ms">
         <h2>Google Gemini</h2>
-        <p>{{ $configured ? 'Kunci API telah disimpan.' : 'Simpan kunci API masjid untuk menyediakan sambungan Gemini.' }}</p>
+        <p class="sub">Akaun anda · {{ auth()->user()->email }}. Kunci ini hanya digunakan untuk permintaan AI anda dan tidak disertakan dalam sandaran masjid.</p>
+        <p>{{ $configured ? 'Kunci API peribadi anda telah disimpan.' : 'Simpan kunci API anda untuk menyediakan sambungan Gemini.' }}</p>
         <p class="sub">Dapatkan kunci di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Ujian sambungan hanya menyemak akses Gemini tanpa menghantar rekod masjid.</p>
         <form class="book-fields" method="post" action="{{ route('settings.ai.save') }}">
             @csrf

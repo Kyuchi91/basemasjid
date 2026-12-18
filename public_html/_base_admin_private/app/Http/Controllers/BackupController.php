@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\MosqueDatabase;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
@@ -10,10 +11,11 @@ final class BackupController
 {
     public function __invoke(): BinaryFileResponse
     {
-        $database = DB::connection();
+        abort_unless(DB::getDefaultConnection() === 'mosque', 403);
+        $database = DB::connection('mosque');
         abort_unless($database->getDriverName() === 'sqlite', 501, 'Backup downloads are available for SQLite installations.');
 
-        $snapshot = @tempnam(storage_path('app/private'), 'accounting-backup-');
+        $snapshot = @tempnam(MosqueDatabase::directory(), 'accounting-backup-');
         abort_if($snapshot === false, 503, 'Could not prepare the backup. Please try again.');
 
         try {

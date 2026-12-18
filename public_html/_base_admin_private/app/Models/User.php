@@ -6,11 +6,13 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 
 class User extends Authenticatable
 {
-    protected $attributes = ['role' => 'admin', 'pos_enabled' => true];
+    protected $connection = 'registry';
 
-    protected $fillable = ['name', 'email', 'password'];
+    protected $attributes = ['role' => 'admin'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $fillable = ['name', 'email', 'phone', 'password'];
 
-    protected $casts = ['pos_enabled' => 'boolean'];
+    protected $hidden = ['password', 'remember_token', 'mosque_id'];
+
+    protected $casts = ['email_verified_at' => 'datetime', 'disabled_at' => 'datetime'];
 }

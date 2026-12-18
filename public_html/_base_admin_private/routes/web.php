@@ -2,29 +2,33 @@
 
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\BackupController;
-use App\Http\Controllers\FirstAdminController;
+use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ReportAssistantController;
 use App\Http\Controllers\SessionController;
-use App\Http\Middleware\RequireAccountRole;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Middleware\RequireAccountRole;
+use App\Http\Middleware\UseMosqueDatabase;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/login', fn () => to_route('login'));
 
 Route::prefix('admin')->group(function () {
-    Route::prefix('setup')->middleware('throttle:12,1')->group(function () {
-        Route::get('/{token}', [FirstAdminController::class, 'accept'])->where('token', '[a-f0-9]{64}')->name('setup.accept');
-        Route::get('/', [FirstAdminController::class, 'create'])->name('setup.create');
-        Route::post('/', [FirstAdminController::class, 'store'])->name('setup.store');
-    });
-
     Route::middleware('guest')->group(function () {
+        Route::get('/register', [RegistrationController::class, 'create'])->name('register');
+        Route::post('/register', [RegistrationController::class, 'start'])->middleware('throttle:6,10,register.start:')->name('register.start');
+        Route::get('/register/confirm', [RegistrationController::class, 'confirm'])->name('register.confirm');
+        Route::post('/register/confirm', [RegistrationController::class, 'store'])->middleware('throttle:12,10,register.store:')->name('register.store');
+        Route::get('/forgot-password', [RegistrationController::class, 'forgot'])->name('password.request');
+        Route::post('/forgot-password', [RegistrationController::class, 'sendReset'])->middleware('throttle:5,10,password.email:')->name('password.email');
+        Route::get('/reset-password', [RegistrationController::class, 'resetForm'])->name('password.confirm');
+        Route::post('/reset-password', [RegistrationController::class, 'reset'])->middleware('throttle:8,10,password.update:')->name('password.update');
         Route::get('/login', [SessionController::class, 'create'])->name('login');
-        Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:8,1')->name('login.submit');
+        Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:8,1,login.submit:')->name('login.submit');
     });
 
-    Route::middleware(['auth', RequireAccountRole::class.':admin'])->group(function () {
-        Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
+    Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth')->name('logout');
+
+    Route::middleware(['auth', 'auth.session', RequireAccountRole::class.':admin', UseMosqueDatabase::class])->group(function () {
         Route::get('/', [WorkspaceController::class, 'show'])->name('home');
         Route::get('/mobile', [WorkspaceController::class, 'show'])->name('home.mobile');
         Route::get('/ledger-overview', [AccountingController::class, 'overview'])->name('ledger.overview');

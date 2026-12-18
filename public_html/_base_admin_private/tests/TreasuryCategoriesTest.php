@@ -3,17 +3,12 @@
 namespace Tests;
 
 use App\Domain\Books;
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-final class TreasuryCategoriesTest extends TestCase
+final class TreasuryCategoriesTest extends SharedTestCase
 {
-    use RefreshDatabase;
-
     public function test_categories_share_their_ledger_account_and_keep_their_statement_labels(): void
     {
         $workspace = '/admin/workspace/';
@@ -94,7 +89,7 @@ final class TreasuryCategoriesTest extends TestCase
 
     private function signIn(): void
     {
-        $this->actingAs(User::create([
+        $this->actingAs($this->accountingAdmin([
             'name' => 'Admin', 'email' => 'treasury-categories@example.test', 'password' => Hash::make('Local password'),
         ]));
     }
