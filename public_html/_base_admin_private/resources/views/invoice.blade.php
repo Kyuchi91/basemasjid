@@ -5,7 +5,9 @@
     <script src="/workspace/document-output.js?v={{ config('app.asset_revision') }}" defer></script>
 @endpush
 @section('content')
-    @php($filename = \App\Domain\Books::invoiceNumber($invoice->id).'-'.$invoice->issued_on)
+    @php
+        $filename = \App\Domain\Books::invoiceNumber($invoice->id).'-'.$invoice->issued_on;
+    @endphp
     <div class="book-heading no-print">
         <a href="{{ route('invoices') }}">← Invoices</a>
         <div>

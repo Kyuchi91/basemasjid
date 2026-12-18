@@ -189,12 +189,14 @@ function modal(title, fields, btn, ok, {fullScreen = false, list = null} = {}) {
     const header = list
         ? `<header class="modal-list-header">${heading}<button class="btn alt sm" type="button" data-form-list="${list[0]}">${list[1]}</button></header>`
         : heading;
-    d.innerHTML = `${header}${body}<div class="acts"><button class="btn alt" data-close>Cancel</button><button class="btn" id="go">${btn}</button></div>`;
+    d.innerHTML = `${header}${body}<p class="form-error" role="alert" hidden></p><div class="acts"><button class="btn alt" data-close>Cancel</button><button class="btn" id="go">${btn}</button></div>`;
     d.showModal();
     tr(d);
     paint();
     const button = $('#go');
     button.onclick = async () => {
+        const notice = d.querySelector('.form-error');
+        notice.hidden = true;
         const alternatives = d.querySelectorAll('[data-close], [data-form-list]');
         const preventCancel = event => event.preventDefault();
         d.addEventListener('cancel', preventCancel);
@@ -203,7 +205,9 @@ function modal(title, fields, btn, ok, {fullScreen = false, list = null} = {}) {
         try {
             if (await ok() !== false && d.open) d.close();
         } catch (error) {
-            toast(error.message);
+            notice.textContent = t(error.message);
+            notice.hidden = false;
+            notice.scrollIntoView({ block: 'center' });
         } finally {
             setButtonBusy(button, false);
             alternatives.forEach(control => { control.disabled = false; });

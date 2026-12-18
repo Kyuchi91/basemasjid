@@ -223,7 +223,7 @@ final class AccountingController
         } catch (UniqueConstraintViolationException) {
             return back()->withInput()->withErrors(['code' => 'This account code is already in use.']);
         }
-        return to_route('accounts')->with('status', 'Account added.');
+        return to_route('accounts')->with('status', 'Akaun ditambah.');
     }
 
     public function journal(): View
@@ -248,7 +248,7 @@ final class AccountingController
             'category' => ['required', 'string', Rule::exists('accounts', 'code')->where('type', $direction === 'in' ? 'income' : 'expense')],
         ]);
         $posted = $this->addJournalOnce($data, 'movement');
-        return to_route('journal')->with('status', $posted ? 'Cash or bank transaction posted.' : 'This form already posted an entry.');
+        return to_route('journal')->with('status', $posted ? 'Transaksi tunai atau bank disimpan.' : 'Catatan ini telah disimpan.');
     }
 
     public function manual(Request $request): RedirectResponse
@@ -263,7 +263,7 @@ final class AccountingController
             'lines.*.credit' => $rules,
         ]);
         $posted = $this->addJournalOnce($data, 'manual');
-        return to_route('journal')->with('status', $posted ? 'Journal entry posted.' : 'This form already posted an entry.');
+        return to_route('journal')->with('status', $posted ? 'Catatan jurnal disimpan.' : 'Catatan ini telah disimpan.');
     }
 
     public function reports(Request $request): View

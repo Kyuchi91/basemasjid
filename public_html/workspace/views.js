@@ -4,20 +4,22 @@ const chip = s => `<span class="chip ${s == 'Paid' ? '' : 'warn'}">${s == 'Paid'
 
 const kpi = (e, l, v, d) => `<div class="panel kpi"><img class="e" data-i="${e}" alt=""><div><small>${l}</small><strong>${v}</strong></div>${d ? `<span class="chip up">${d}</span>` : ''}</div>`;
 
-const ddHTML = (it, cur, at) => `<div class="dd"><button type="button" class="rs ddb" id="ddb" title="Period" aria-haspopup="listbox" aria-expanded="false"><span>${(it.find(x => x[0] == cur) || [])[1]}</span><span aria-hidden="true">▾</span></button><ul class="ddl" id="ddl" role="listbox" hidden>${it.map(x => `<li role="presentation"><button type="button" role="option" ${at}="${x[0]}" aria-selected="${x[0] == cur}">${x[1]}</button></li>`).join('')}</ul></div>`;
+const ddHTML = (it, cur, at) => `<div class="dd"><button type="button" class="rs ddb" id="ddb" title="Period" aria-haspopup="listbox" aria-expanded="false"><span>${esc(it.find(x => x[0] == cur)?.[1] ?? cur)}</span><span aria-hidden="true">▾</span></button><ul class="ddl" id="ddl" role="listbox" hidden>${it.map(x => `<li role="presentation"><button type="button" role="option" ${at}="${x[0]}" aria-selected="${x[0] == cur}">${x[1]}</button></li>`).join('')}</ul></div>`;
 
 const sr = (label, value, cls = '') => `<tr class="${cls}"><td>${esc(label)}</td><td>${typeof value === 'number' ? money(value) : '—'}</td></tr>`;
 
 function rctl() {
     const p = S.rp, annual = p.k === 'y', daily = p.k === 'd';
-    const statementMonth = encodeURIComponent((annual ? S.today : p.v).slice(0, 7));
+    const statementMonth = encodeURIComponent(annual ? p.v + S.today.slice(4, 7) : p.v.slice(0, 7));
     const statementYear = encodeURIComponent(p.v.slice(0, 4));
     const choices = annual ? [...new Set(periods().map(m => m.slice(0, 4)))].map(y => [y, y]) : periods().map(m => [m, monthLabel(m)]);
-    return `<div class="toolbar no-print"><h1>Reports</h1>
+    return `<div class="toolbar report-period no-print"><h1>Reports</h1>
         <div class="seg" role="group" aria-label="Report period" style="margin-left:auto">
         ${Object.entries({ d: 'Daily', m: 'Monthly', y: 'Yearly' }).map(([key, label]) =>
             `<button data-rk="${key}" class="${p.k === key ? 'on' : ''}" aria-pressed="${p.k === key}">${label}</button>`).join('')}</div>
         ${daily ? `<input type="date" class="rs" id="report-date" aria-label="Report date" value="${esc(p.v)}" max="${S.today}">` : ddHTML(choices, p.v, 'data-rv')}
+      </div>
+      <div class="toolbar report-actions no-print">
         <a class="btn alt" href="${ANNUAL_STATEMENT_URL}?year=${statementYear}">Annual statements</a>
         <a class="btn alt" href="${MONTHLY_STATEMENT_URL}?month=${statementMonth}">Monthly statement</a>
         <a class="btn alt" href="${FRIDAY_STATEMENT_URL}?month=${statementMonth}">Friday collection statement</a>
@@ -33,14 +35,13 @@ function stmts(rows, [from, to]) {
     const capital = field(group('equity'), 'balance', -1);
     const earnings = r2(field(income, 'balance', -1) - field(expense, 'balance'));
     const lines = (items, key, sign) => items.filter(item => Number(item[key])).map(item => sr(item.name, sign * Number(item[key]) / 100, 'i')).join('');
-    const reportDate = day => displayDate(day, LANG === 'ms' ? 'ms-MY' : 'en-MY');
-    const period = { d: ['Daily Report', reportDate(from)], m: ['Monthly Report', monthLabel(S.rp.v)], y: ['Yearly Report', S.rp.v] }[S.rp.k];
+    const period = { d: ['Daily Report', displayDate(from)], m: ['Monthly Report', monthLabel(S.rp.v)], y: ['Yearly Report', S.rp.v] }[S.rp.k];
     return `<div class="pho"><h1>${esc(S.co.name)}</h1><p><b>${period[0]}</b> ${esc(period[1])}</p>
       <p class="sub">Amounts in Ringgit Malaysia (RM)</p></div>
-      <div class="g22"><section class="panel"><div class="ph"><h2>Income Statement</h2></div><p class="sub">${from === to ? reportDate(from) : reportDate(from) + ' – ' + reportDate(to)}</p>
+      <div class="g22"><section class="panel"><div class="ph"><h2>Income Statement</h2></div><p class="sub">${from === to ? displayDate(from) : displayDate(from) + ' – ' + displayDate(to)}</p>
         <div class="tw"><table class="st">${sr('Revenue', revenue, 'h')}${lines(income, 'activity', -1)}
         ${sr('Operating expenses', costs, 'h')}${lines(expense, 'activity', 1)}${sr('Net profit / (loss)', revenue - costs, 'tt')}</table></div></section>
-      <section class="panel"><div class="ph"><h2>Statement of Financial Position</h2></div><p class="sub">As at ${reportDate(to)}</p>
+      <section class="panel"><div class="ph"><h2>Statement of Financial Position</h2></div><p class="sub">As at ${displayDate(to)}</p>
         <div class="tw"><table class="st">${sr('Assets', assets, 'h')}${lines(group('asset'), 'balance', 1)}
         ${sr('Liabilities', liabilities, 'h')}${lines(group('liability'), 'balance', -1)}
         ${sr('Equity', capital, 'h')}${lines(group('equity'), 'balance', -1)}${sr('Cumulative earnings', earnings, 'i')}
@@ -57,15 +58,15 @@ function reportsView() {
     const revenue = rows.filter(row => row.type === 'income' && Number(row.activity));
     const max = Math.max(1, ...revenue.map(row => Math.abs(Number(row.activity))));
     return header + stmts(rows, bounds) + `<section class="panel no-print"><div class="ph"><h2>Revenue by category</h2>
-      <a href="/admin/reports">Trial balance</a></div><div class="bars">
+      <a href="/admin/reports?from=${bounds[0]}&amp;to=${bounds[1]}#trial-balance">Trial balance</a></div><div class="bars">
       ${revenue.map(row => `<div class="bar"><span>${esc(row.name)}</span><i data-w="${Math.abs(row.activity) / max * 100}%"></i><b>${money(-row.activity / 100)}</b></div>`).join('')}
       ${revenue.length ? '' : '<p class="sub">No revenue posted in this period.</p>'}</div></section>`;
 }
 
 function treasuryDescription(purpose, category) {
     const description = purpose || category || '—';
-    const label = category && category !== description ? `<br><small class="sub">${esc(category)}</small>` : '';
-    return esc(description) + label;
+    const label = category && category !== description && !description.endsWith(' · ' + category) ? `<br><small class="sub">${esc(category)}</small>` : '';
+    return `<span translate="no">${esc(description)}${label}</span>`;
 }
 
 function treasuryActions(id) {
@@ -79,7 +80,7 @@ function treasuryActions(id) {
 function receiptList(receipts, actions = false) {
     return `<div class="tw"><table><tr><th>Receipt</th><th>Received from</th><th>Description</th><th>Payment date</th><th>Amount</th>${actions ? '<th>Actions</th>' : ''}</tr>
       ${receipts.map(r => `<tr data-receipt-row="${esc([r.number, r.customer, r.purpose, r.category, r.document, r.reference].join(' ').toLowerCase())}">
-      <td>${receiptLink(r.number, r.url)}</td><td>${esc(r.customer)}</td><td>${treasuryDescription(r.purpose, r.category)}</td>
+      <td>${receiptLink(r.number, r.url)}</td><td translate="no">${esc(r.customer)}</td><td>${treasuryDescription(r.purpose, r.category)}</td>
       <td>${displayDate(r.day)}</td><td>${money(r.amount)}</td>${actions ? `<td>${treasuryActions(r.editable_id)}</td>` : ''}</tr>`).join('')}</table></div>`;
 }
 
@@ -91,23 +92,24 @@ function treasuryList(expense) {
     const table = expense
         ? `<div class="tw"><table><tr><th>Voucher number</th><th>Recipient</th><th>Description</th><th>Payment date</th><th>Payment method</th><th>Amount</th><th>Actions</th></tr>
           ${list.map(row => `<tr data-transaction-row="${esc([row.number, row.party, row.purpose, row.category, row.method, row.reference].join(' ').toLowerCase())}">
-          <td>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}
-            ${row.reference ? `<br><small>${esc(row.reference)}</small>` : ''}</td><td>${esc(row.party)}</td>
-          <td>${treasuryDescription(row.purpose, row.category)}</td><td>${displayDate(row.day)}</td><td>${esc(row.method)}${row.account ? `<br><small>${esc(row.account)}</small>` : ''}</td><td>${money(row.amount)}</td><td>${treasuryActions(row.editable_id)}</td></tr>`).join('')}</table></div>`
+          <td><span>${row.url ? `<a href="${esc(row.url)}">${esc(row.number)}</a>` : esc(row.number || '—')}
+            ${row.reference ? `<br><small>${esc(row.reference)}</small>` : ''}</span></td><td translate="no">${esc(row.party)}</td>
+          <td>${treasuryDescription(row.purpose, row.category)}</td><td>${displayDate(row.day)}</td><td><span>${esc(row.method)}${row.account ? `<br><small translate="no">${esc(row.account)}</small>` : ''}</span></td><td>${money(row.amount)}</td><td>${treasuryActions(row.editable_id)}</td></tr>`).join('')}</table></div>`
         : receiptList(list, true);
-    return `<div class="toolbar"><h1>${title}</h1>
+    return `<div class="toolbar treasury-toolbar"><h1>${title}</h1>
       <div class="invoice-actions"><button class="btn" data-act="${expense ? 'expense' : 'receipt'}">${action}</button>
         <button class="btn alt" data-act="${expense ? 'expense-category' : 'income-category'}">Add category</button>
         <a class="btn alt" href="${expense ? EXPENSE_STATEMENT_URL : INCOME_STATEMENT_URL}">${expense ? 'Expense statement' : 'Income statement'}</a>
         ${expense ? '<a class="btn alt" href="#purchases">Purchases</a>' : S.fridayCollectionAccount
             ? '<button class="btn alt" data-act="friday-collection">Record Friday collection</button>' : ''}
       </div></div>
-      <section class="panel"><div class="toolbar transaction-toolbar"><label>${expense ? 'Find expense' : 'Find receipt'}
+      <section class="panel treasury-list">${list.length ? `<div class="toolbar transaction-toolbar"><label>${expense ? 'Find expense' : 'Find receipt'}
         <input data-transaction-search type="search"></label></div>${table}
-        <p class="sub" id="transaction-empty" ${list.length ? 'hidden' : ''}>${empty}</p></section>`;
+        <p class="sub" role="status" id="transaction-empty" hidden>${empty}</p>`
+          : `<p class="sub">${expense ? 'No expenses yet.' : 'No receipts yet.'}</p>`}</section>`;
 }
 
-function transactionStatements(filters) {
+function statementItems(filters) {
     const { month, tab, year } = filters;
     const yearly = tab === 'yearly';
     const period = year || month.slice(0, 4);
@@ -127,34 +129,40 @@ function transactionStatements(filters) {
         ['Friday collection statement', FRIDAY_STATEMENT_URL + monthParam],
     ];
 
-    return `<section class="panel transaction-statements no-print" data-statement-result>
-        <form id="transactions-filter" class="toolbar">
-          ${yearly
-              ? `<label>Statement year <input type="text" name="year" inputmode="numeric" value="${esc(period)}" pattern="(?!0000)[0-9]{4}" maxlength="4" required></label>`
-              : `<label>Statement month <input type="month" name="month" value="${esc(month)}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required></label>`}
-          <button class="btn alt" type="submit">${yearly ? 'Show statements' : 'Show transactions'}</button>
-        </form>
-        <ul class="transaction-statement-list">
-          ${reports.map(([label, viewUrl, pdfUrl = viewUrl, group]) => `<li>
+    return reports.map(([label, viewUrl, pdfUrl = viewUrl, group]) => `<li>
             <strong>${label}</strong>
             <div class="transaction-statement-actions">
               <a class="btn alt sm" href="${esc(viewUrl)}" aria-label="${esc(t('View') + ' · ' + t(label))}">View</a>
               <button type="button" class="btn sm" data-statement-download data-statement-url="${esc(pdfUrl)}"
                 ${group ? `data-annual-group="${group}"` : ''} aria-label="${esc(t('Download PDF') + ' · ' + t(label))}">Download PDF</button>
             </div>
-          </li>`).join('')}
-        </ul>
+          </li>`).join('');
+}
+
+function transactionStatements(filters) {
+    const { month, tab, year } = filters;
+    const yearly = tab === 'yearly';
+    const period = year || month.slice(0, 4);
+    return `<section class="panel transaction-statements no-print" data-statement-result>
+        <form id="transactions-filter" class="toolbar" lang="${LANG}">
+          ${yearly
+              ? `<label>Statement year <input type="text" name="year" inputmode="numeric" value="${esc(period)}" pattern="(?!0000)[0-9]{4}" maxlength="4" required></label>`
+              : `<label>Statement month <input type="month" name="month" value="${esc(month)}" placeholder="YYYY-MM" min="0001-01" max="9999-12" pattern="(?!0000)[0-9]{4}-(0[1-9]|1[0-2])" required></label>`}
+          <button class="btn alt" type="button" data-current-period>${yearly ? 'This year' : 'This month'}</button>
+        </form>
+        <ul class="transaction-statement-list">${statementItems(filters)}</ul>
         <p data-statement-status role="status"></p>
       </section>`;
 }
 
 function transactionsView() {
-    return `<div class="toolbar no-print"><h1>Transactions</h1></div>
+    return `<div class="toolbar transaction-heading no-print"><h1>Transactions</h1>
         <div class="seg transaction-periods no-print" role="tablist" aria-label="Period">
           <button type="button" id="transactions-monthly" role="tab" data-transaction-tab="monthly" aria-controls="transactions-panel">Monthly</button>
           <button type="button" id="transactions-yearly" role="tab" data-transaction-tab="yearly" aria-controls="transactions-panel">Yearly</button>
         </div>
-        <div id="transactions-panel" role="tabpanel" tabindex="0">
+      </div>
+      <div id="transactions-panel" role="tabpanel" tabindex="0">
           <div id="transactions-statements"></div>
           <div id="transactions-list"></div>
         </div>`;
@@ -176,7 +184,17 @@ function updateTransactionsView() {
     const statements = $('#transactions-statements');
     const statementKey = [filters.tab, filters.month, filters.page, filters.year, LANG].join('/');
     if (statements.dataset.period !== statementKey) {
-        statements.innerHTML = transactionStatements(filters);
+        // Keep the active date field and its caret when a valid edit refreshes the reports.
+        const form = $('#transactions-filter');
+        const field = form?.elements[filters.tab === 'yearly' ? 'year' : 'month'];
+        const period = filters.tab === 'yearly' ? filters.year || filters.month.slice(0, 4) : filters.month;
+        const keepForm = form?.lang === LANG && field?.value === period;
+        if (keepForm) {
+            statements.querySelector('.transaction-statement-list').innerHTML = statementItems(filters);
+            statements.querySelector('[data-statement-status]').textContent = '';
+        } else {
+            statements.innerHTML = transactionStatements(filters);
+        }
         statements.dataset.period = statementKey;
     }
     $('#transactions-list').innerHTML = filters.tab === 'monthly' ? monthlyTransactionsView(filters) : '';
@@ -191,8 +209,8 @@ function monthlyTransactionsView(filters) {
     const amount = sen => sen ? money(sen / 100) : '—';
     const table = rows.length
         ? `<div class="tw"><table><thead><tr><th>Date</th><th>Description</th><th>Account / Method</th><th>Money in</th><th>Money out</th><th>Actions</th></tr></thead>
-            <tbody>${rows.map(row => `<tr><td>${displayDate(row.day, LANG === 'ms' ? 'ms-MY' : 'en-MY')}</td><td>${treasuryDescription(row.memo, row.category)}</td>
-              <td>${esc(row.account)}${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}${row.cheque_number ? `<br><small>No. cek: ${esc(row.cheque_number)}</small>` : ''}</td>
+            <tbody>${rows.map(row => `<tr><td>${displayDate(row.day)}</td><td>${treasuryDescription(row.memo, row.category)}</td>
+              <td><span><span translate="no">${esc(row.account)}</span>${row.method === '—' || row.method === row.account ? '' : `<br><small>${esc(row.method)}</small>`}${row.cheque_number ? `<br><small>No. cek: ${esc(row.cheque_number)}</small>` : ''}</span></td>
               <td>${amount(row.received)}</td><td>${amount(row.paid)}</td><td>${treasuryActions(row.editable_id)}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="sub">No transactions for this month.</p>';
     const pager = page > 1 || hasMore
@@ -271,7 +289,7 @@ const V = {
     transactions: transactionsView,
     income: () => treasuryList(false),
     expenses: () => treasuryList(true),
-    overview: () => `<div class="hero masjid-hero"><img data-i="mosque" alt="" width="68"><div><h1>${esc(S.co.name)}</h1><p class="sub">Treasurer overview</p></div></div>
+    overview: () => `<div class="hero masjid-hero"><img data-i="mosque" alt="" width="68"><div><h1 translate="no">${esc(S.co.name)}</h1><p class="sub">Treasurer overview</p></div></div>
 <div class="kpis">${kpi('coins', 'Receipts', S.receipts.length)}${kpi('package', 'Expenses', S.expenses.length)}${kpi('growth', 'Revenue', money(seriesFor(S.range).reduce((sum, row) => sum + row.revenue, 0)))}</div>
 ${overviewQuickActions('overview-quick-actions-mobile')}
 ${overviewChart()}
@@ -289,7 +307,7 @@ ${overviewQuickActions('overview-quick-actions-desktop')}</div>`,
 <div class="grid2"><section class="panel"><div class="tw"><table><tr><th>Purchase</th><th>Supplier</th><th>Item</th><th>Date</th><th>Amount</th><th>Status</th></tr>${S.buy.map(b => `<tr data-s="${esc(b.slice(0, 7).join(' ').toLowerCase())}"><td><b>${esc(b[0])}</b>${b[7].reference ? `<br><small>${esc(b[7].reference)}</small>` : ''}</td><td>${esc(b[1])}</td><td>${[].concat(b[2]).map(x => `<div>• ${esc(x)}</div>`).join('')}<small class="sub">${esc(b[3])}</small></td><td>${esc(b[4])}</td><td>${money(b[5])}</td><td>${chip(b[6])}${b[6] == 'Pending' ? ` <button class="btn alt sm" data-pay="${esc(b[0])}">Mark paid</button>` : ''}${b[7].voucher_url ? ` <a class="btn alt sm" href="${esc(b[7].voucher_url)}">Voucher</a>` : ''}</td></tr>`).join('')}</table></div></section>
 <section class="panel"><div class="ph"><h2>Spending by category</h2></div><div class="bars">${Object.entries(cats).map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><i data-w="${v / cm * 100}%"></i><b>RM${v.toLocaleString()}</b></div>`).join('')}</div></section></div>
 ${commitmentsView()}
-<section class="panel" style="margin-top:20px"><details><summary>Suppliers (${S.suppliers.length})</summary>
+<section class="panel" style="margin-top:20px"><details><summary><span>Suppliers</span> (${S.suppliers.length})</summary>
   ${supplierTable()}</details></section>`;
     },
     reports: reportsView,
@@ -317,6 +335,9 @@ ${commitmentsView()}
 function seriesFor(range) {
     const end = new Date(S.today + 'T12:00:00'), long = range === '1Y', weekly = range === '6M';
     const count = long ? 12 : weekly ? 26 : Number(range);
+    const formatter = new Intl.DateTimeFormat(LANG === 'ms' ? 'ms-MY' : 'en-MY', {
+        month: 'short', day: long ? undefined : 'numeric',
+    });
     return Array.from({ length: count }, (_, index) => {
         const offset = count - 1 - index;
         const start = new Date(end);
@@ -334,7 +355,7 @@ function seriesFor(range) {
         const from = dateKey(start), to = dateKey(until);
         const bucket = S.chartData.filter(row => row.day >= from && row.day <= to);
         const total = key => bucket.reduce((sum, row) => sum + Number(row[key]), 0) / 100;
-        const text = long ? MON[start.getMonth()] : MON[start.getMonth()] + ' ' + start.getDate();
+        const text = formatter.format(start);
         return { revenue: total('revenue'), expense: total('expense'), text };
     });
 }
@@ -393,7 +414,7 @@ function render() {
     cardify();
     paint();
     requestAnimationFrame(() => document.querySelectorAll('.bar i').forEach(b => b.style.width = b.dataset.w));
-    $('#side').classList.remove('open');
+    setMenuOpen(false);
 }
 
 function cardify() { const sm = window.innerWidth <= 700; document.querySelectorAll('#view .tw table:not(.st)').forEach(tb => { const hs = [...tb.querySelector('tr').children].map(h => h.textContent.trim()); tb.querySelectorAll('tr').forEach((r, i) => { if (i)

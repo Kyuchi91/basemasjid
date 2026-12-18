@@ -21,8 +21,7 @@ button,input,select{font:inherit;color:inherit}
 .side-logout{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin-top:12px;padding:9px 12px;border:1px solid rgba(255,255,255,.45);border-radius:6px;background:transparent;color:inherit;font-weight:800;cursor:pointer;text-align:left}
 .side-logout:hover{background:rgba(255,255,255,.12)}
 @media(max-height:850px){.bonsai{display:none}}
-.logo{font:700 19px/1.05 Silkscreen,monospace;letter-spacing:2px;display:flex;gap:10px;align-items:center;padding:2px 8px 24px}
-.logo span:first-child{font-size:34px;letter-spacing:0}
+.logo{font-size:19px;line-height:1.15;font-weight:800;overflow-wrap:anywhere;display:flex;gap:10px;align-items:center;padding:2px 8px 24px}
 .nav a{display:flex;gap:12px;align-items:center;padding:11px 14px;margin-bottom:4px;color:#fff;text-decoration:none;font-weight:800;border-radius:6px}
 .nav a:hover{background:rgba(255,255,255,.12)}
 .nav a.on{background:var(--accent);color:var(--ink);box-shadow:0 3px 0 rgba(0,0,0,.3)}
@@ -93,8 +92,8 @@ dialog h2{margin-bottom:14px}
 label{display:block;font-weight:800;margin-bottom:12px}
 label input,label select{display:block;width:100%;margin-top:4px;padding:9px 10px;background:var(--bg);border:2px solid var(--line);border-radius:4px}
 .acts{display:flex;gap:12px;justify-content:flex-end;margin-top:6px}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,120px);background:var(--text);color:var(--bg);padding:10px 20px;border-radius:4px;font-weight:800;transition:transform .25s;z-index:60}
-#toast.show{transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));visibility:hidden;pointer-events:none;width:max-content;max-width:90vw;overflow-wrap:anywhere;transform:translate(-50%,120px);background:var(--text);color:var(--bg);padding:10px 20px;border-radius:4px;font-weight:800;transition:transform .25s;z-index:60}
+#toast.show:not(:empty){visibility:visible;transform:translate(-50%,0)}
 .scrim{display:none}
 @media(max-width:1000px){.grid2{grid-template-columns:1fr}}
 .overview-quick-actions-mobile{display:none}
@@ -261,10 +260,13 @@ dialog{padding:16px}
 }
 @media(max-width:700px){.qx{grid-column:3;grid-row:1}.qr .qs{grid-row:2}
 .doc .dtb th,.doc .dtb td{padding:8px 5px;font-size:11.5px}.doc .dtb th:first-child,.doc .dtb td:first-child{padding-left:14px}.doc .dtb th:last-child,.doc .dtb td:last-child{padding-right:14px}.doc .dt{font-size:28px}}
-.rt{min-width:0!important}.rt tr:first-child{display:none}
+.rt,.rt tbody{display:block;min-width:0!important}
+.rt thead,.rt tr:has(>th){display:none}
 .rt tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;padding:10px 4px;border-bottom:2px solid var(--line)}
-.rt td{display:flex;justify-content:space-between;align-items:center;gap:14px;border:0;padding:5px 8px;text-align:right}
+.rt td{display:flex;min-width:0;overflow-wrap:anywhere;justify-content:space-between;align-items:center;gap:10px;border:0;padding:5px 8px;text-align:right}
 .rt td::before{content:attr(data-lb);font-weight:800;color:var(--muted);text-align:left;flex:none}
+.rt td>span{min-width:0}
+.rt td::before{max-width:45%}
 .rt td[data-lb=""]{justify-content:flex-end}.rt td[data-lb=""]::before{content:none}
 .rt td:first-child{grid-column:1/-1;justify-content:flex-start;font-weight:800}.rt td:first-child::before{content:none}
 .rt .who{text-align:left}
@@ -428,7 +430,12 @@ dialog .quick-sale-total{padding:10px 0 8px;margin-bottom:14px;border-bottom:2px
 
 .transaction-page-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
-.transaction-periods { width: fit-content; margin-bottom: 14px; }
+.transaction-heading { justify-content: space-between; }
+.transaction-periods button, .report-period .seg button { min-height: 40px; }
+.transaction-statements .toolbar { align-items: flex-end; gap: 10px; }
+.transaction-statements label { margin: 0; width: 190px; }
+.transaction-statements input { min-height: 46px; }
+.transaction-statements [inert] { opacity: .5; }
 .transaction-periods button:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; }
 .transaction-statements { margin-bottom: 14px; }
 .transaction-statement-list { list-style: none; margin: 0; padding: 0; }
@@ -437,5 +444,59 @@ dialog .quick-sale-total{padding:10px 0 8px;margin-bottom:14px;border-bottom:2px
     gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--grid);
 }
 .transaction-statement-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.transaction-statement-actions .btn { min-height: 40px; }
+.transaction-statement-actions .btn { min-height: 42px; }
 .transaction-statements [data-statement-status]:empty { display: none; }
+
+/* Keep the same controls and visual hierarchy across the treasury screens. */
+:where(.treasury-toolbar, .report-actions, .transaction-statement-actions) .btn {
+    display: inline-flex; align-items: center; justify-content: center; text-align: center;
+}
+:where(.treasury-toolbar, .report-actions, .transaction-statement-actions) a.btn:hover { text-decoration: none; }
+:where(.treasury-toolbar, .report-actions, .transaction-statement-actions, .transaction-statements) .btn:hover {
+    border-color: var(--text);
+}
+.btn:disabled { cursor: not-allowed; opacity: .65; }
+#transactions-list td, .treasury-list td, .st td { font-variant-numeric: tabular-nums; }
+#transactions-list table:not(.rt) :is(td,th):is(:nth-child(4),:nth-child(5)),
+.treasury-list table:not(.rt) :is(td,th):nth-last-child(2) { text-align: right; white-space: nowrap; }
+:is(#transactions-list, .treasury-list) table:not(.rt) td { overflow-wrap: anywhere; }
+:is(#transactions-list, .treasury-list) table:not(.rt) td:last-child { width: 1%; }
+:is(#transactions-list, .treasury-list) table:not(.rt) .invoice-actions { flex-wrap: nowrap; white-space: nowrap; }
+:is(#transactions-list, .treasury-list) .rt .invoice-actions { flex-basis: auto; margin-left: auto; }
+:is(#transactions-list, .treasury-list) .rt td:not(:last-child) { flex-wrap: nowrap; }
+:is(#transactions-list, .treasury-list) small { color: var(--muted); }
+:is(#transactions-list, .treasury-list) tr:last-child { border-bottom: 0; }
+:is(#transactions-list, .treasury-list) .rt tr { padding-inline: 0; }
+:is(#transactions-list, .treasury-list) .rt td { padding-inline: 0; }
+:is(#transactions-list, .treasury-list) .rt td:last-child:empty { display: none; }
+#dlg { max-height: 92vh; max-height: 92dvh; overscroll-behavior: contain; }
+#dlg .form-error { background: var(--warn); color: var(--text); padding: 10px; overflow-wrap: anywhere; }
+#dlg:not([data-full-screen]) .acts {
+    position: sticky; bottom: -22px; padding: 12px 0 16px; margin-bottom: -16px;
+    background: var(--panel); border-top: 1px solid var(--grid);
+}
+#dlg:not([data-full-screen]) :is(input,select,textarea) { scroll-margin-block: 20px 90px; }
+@media screen and (max-width: 700px) {
+    .transaction-periods, .report-period .seg { width: 100%; }
+    .transaction-periods button, .report-period .seg button { flex: 1; padding-inline: 6px; }
+    .transaction-statements .toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+    .transaction-statements label { width: auto; min-width: 0; }
+    .transaction-statements .toolbar .btn, .transaction-statements input { padding-inline: 8px; font-size: 14px; }
+    .transaction-statement-actions { display: grid; grid-template-columns: 1fr 1.6fr; width: 100%; }
+    .transaction-statement-actions .btn { padding-inline: 5px; }
+    .transaction-statement-list li { padding-block: 12px; }
+    .treasury-toolbar .invoice-actions, .report-actions {
+        display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; width: 100%;
+    }
+    .treasury-toolbar .btn, .report-actions .btn {
+        padding: 8px; min-height: 44px; font-size: 14px; line-height: 1.3;
+    }
+    .report-period :is(.dd,.ddb,input) { width: 100%; }
+    .rt .invoice-actions .btn { min-height: 42px; }
+    #dlg:not([data-full-screen]) .acts { bottom: -16px; }
+    #dlg .acts .btn { min-height: 44px; padding-inline: 12px; }
+    #dlg :is(input,textarea,select) { min-width: 0; font-size: 16px; }
+}
+@media screen and (max-width: 360px) {
+    .transaction-statements .toolbar, .report-actions { grid-template-columns: minmax(0,1fr); }
+}

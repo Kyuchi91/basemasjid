@@ -78,7 +78,7 @@ final class AccountingTest extends TestCase
         $this->assertDatabaseCount('journal_lines', 8);
         $this->get('/admin/invoices/1')->assertOk()->assertSee('Paid on');
         $this->get('/admin/suppliers')->assertOk()->assertSee('Settled on');
-        $this->get('/admin/reports?to='.$day)->assertOk()->assertSee('224.75')->assertSee('Trial balance');
+        $this->get('/admin/reports?to='.$day)->assertOk()->assertSee('224.75')->assertSee('Imbangan Duga');
         $closing = app(Books::class)->reports(null, $day)->keyBy('code');
         $this->assertSame(22475, (int) $closing[1100]->balance);
         $this->assertSame(0, (int) $closing->sum('balance'));
@@ -110,10 +110,32 @@ final class AccountingTest extends TestCase
         $this->assertDatabaseCount('journals', 2);
         $this->get('/admin/journal')->assertOk()->assertSee('Stationery');
         $this->get('/admin/reports')->assertOk()->assertSee('185.23');
-        $this->post('/admin/accounts', ['code' => '5200', 'name' => 'Utilities', 'type' => 'expense'])->assertRedirect('/admin/accounts');
+        $this->post('/admin/accounts', ['code' => '5210', 'name' => 'Utilities', 'type' => 'expense'])->assertRedirect('/admin/accounts');
         $this->get('/admin/accounts')->assertOk()->assertSee('Utilities');
         $this->post('/admin/settings', ['company' => 'River Store', 'theme' => 'forest', 'footer' => 'Payment instructions'])->assertRedirect('/admin/settings');
         $this->get('/admin/ledger-overview')->assertOk()->assertSee('River Store')->assertSee('data-theme="forest"', false);
+    }
+
+    public function test_statements_highlight_the_return_section_and_keep_the_report_month(): void
+    {
+        $this->actingAs($this->admin());
+        $this->get('/admin/reports?from=2024-03-01&to=2024-03-31')->assertOk()
+            ->assertSee('id="trial-balance"', false)
+            ->assertSee('/reports/monthly-statement?month=2024-03')
+            ->assertSee('/reports/friday-collections?month=2024-03');
+
+        $destinations = [
+            'monthly-statement?month=2024-03' => 'transactions',
+            'income-statement?month=2024-03' => 'transactions',
+            'expense-statement?month=2024-03' => 'transactions',
+            'friday-collections?month=2024-03' => 'transactions',
+            'annual-statement?year=2024&from=transactions&month=2024-03' => 'transactions',
+            'annual-statement?year=2024' => 'reports',
+        ];
+        foreach ($destinations as $path => $section) {
+            $html = $this->get('/admin/reports/'.$path)->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/<a [^>]*data-nav="'.$section.'"[^>]*aria-current="page"/', $html);
+        }
     }
 
     public function test_date_filter_excludes_future_activity_and_keeps_opening_balances(): void

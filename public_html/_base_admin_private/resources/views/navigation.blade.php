@@ -1,6 +1,7 @@
 @php
     $isWorkspace = $workspaceNav ?? false;
-    $annualFromTransactions = request()->routeIs('reports.annual-statement') && !empty($transactionsMonth);
+    $transactionStatement = request()->routeIs('reports.monthly-statement', 'reports.income-statement', 'reports.expense-statement', 'reports.friday-statement')
+        || (request()->routeIs('reports.annual-statement') && !empty($transactionsMonth));
     $items = [
         ['overview', 'home', 'Overview', 'Ringkasan', ['home', 'home.mobile', 'ledger.*']],
         ['income', 'coins', 'Income', 'Pendapatan', ['receipts.*', 'invoices', 'invoices.*']],
@@ -15,7 +16,7 @@
         @php
             $href = ($isWorkspace ? '' : route('home')).'#'.$id;
             $label = $isWorkspace ? $english : $malay;
-            $active = !$isWorkspace && ($annualFromTransactions ? $id === 'transactions' : request()->routeIs(...$routes));
+            $active = !$isWorkspace && ($transactionStatement ? $id === 'transactions' : request()->routeIs(...$routes));
         @endphp
         <a href="{{ $href }}" data-nav="{{ $id }}" data-label="{{ $label }}" @if ($active) aria-current="page" @endif>
             <img @if ($isWorkspace) class="ni" data-i="{{ $icon }}" @endif src="{{ asset('art/'.$icon.'.png') }}" alt="" width="24" height="24">{{ $label }}

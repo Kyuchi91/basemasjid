@@ -28,7 +28,7 @@ async function requestWorkspace(path, body) {
     return response.json();
 }
 
-const displayDate = (value, locale = 'en-US') => new Date(value + 'T12:00:00').toLocaleDateString(locale, {
+const displayDate = (value, locale = LANG === 'ms' ? 'ms-MY' : 'en-MY') => new Date(value + 'T12:00:00').toLocaleDateString(locale, {
     year: 'numeric', month: 'short', day: 'numeric'
 });
 const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

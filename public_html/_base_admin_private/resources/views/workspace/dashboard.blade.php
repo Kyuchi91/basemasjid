@@ -71,7 +71,7 @@
     <a id="mobile-menu-link" class="mobile-menu-link no-print" href="#launcher" hidden><span aria-hidden="true">←</span> <span>Main menu</span></a>
     @endif
     <div class="top">
-      <button class="ico menu" id="menu" aria-label="Open menu">☰</button>
+      <button class="ico menu" id="menu" aria-controls="side" aria-expanded="false" aria-label="Open menu">☰</button>
       <div class="crumb">Dashboard<i>/</i><b id="crumb">Overview</b></div>
       
       

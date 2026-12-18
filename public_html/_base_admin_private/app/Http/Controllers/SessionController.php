@@ -22,7 +22,7 @@ final class SessionController
         ]);
         $credentials['email'] = strtolower($credentials['email']);
         if (strlen($credentials['password']) > 72 || ! Auth::attempt($credentials + ['role' => 'admin'])) {
-            return back()->withErrors(['email' => 'That email and password combination did not match.'])
+            return back()->withErrors(['email' => 'E-mel atau kata laluan tidak tepat.'])
                 ->onlyInput('email');
         }
 

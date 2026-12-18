@@ -90,7 +90,7 @@ async function openTreasuryChange(button, id, deleting) {
         const record = await requestWorkspace(workspaceUrl + '/treasury/' + encodeURIComponent(id));
         if (deleting) {
             modal('Delete transaction', `
-                <p><strong>${esc(record.number)}</strong> · ${esc(record.party)} · ${money(record.amount)}</p>
+                <p translate="no"><strong>${esc(record.number)}</strong> · ${esc(record.party)} · ${money(record.amount)}</p>
                 <p>Delete this transaction from the list and statements?</p>`,
             'Delete', () => saveRecord('treasury-delete', {id: record.id, version: record.version}, 'Transaction deleted.'));
         } else {
@@ -297,6 +297,12 @@ document.addEventListener('click', e => {
     if (d.dclose !== undefined) return $('#ddlg').close();
     if (d.l) { setLang(d.l); return; }
     if (!workspaceReady || button.disabled) return;
+    if (d.currentPeriod !== undefined) {
+        const field = $('#transactions-filter input');
+        field.value = S.today.slice(0, field.name === 'year' ? 4 : 7);
+        applyStatementPeriod(field);
+        return;
+    }
     if (d.transactionTab) {
         const filters = transactionFilters();
         if (d.transactionTab !== filters.tab) {
@@ -390,21 +396,31 @@ document.addEventListener('keydown', event => {
     $('#transactions-' + target).click();
 });
 
+function applyStatementPeriod(field) {
+    const list = $('.transaction-statement-list');
+    const status = $('.transaction-statements [data-statement-status]');
+    list.inert = !field.validity.valid;
+    if (list.inert) {
+        status.textContent = t(field.name === 'year' ? 'Enter a valid year.' : 'Choose a valid month.');
+        return;
+    }
+    status.textContent = '';
+    const filters = transactionFilters();
+    if (field.value === filters[field.name]) return;
+    filters[field.name] = field.value;
+    if (field.name === 'month') filters.page = 1;
+    history.replaceState(history.state, '', transactionHash(filters));
+    render();
+}
+
 document.addEventListener('submit', event => {
     if (event.target.id !== 'transactions-filter') return;
     event.preventDefault();
-    const filters = transactionFilters();
-    const { month, year } = event.target.elements;
-    const next = transactionHash(year ? { ...filters, year: year.value } : { ...filters, month: month.value, page: 1 });
-    if (next !== location.hash) {
-        location.hash = next;
-    } else if (filters.tab === 'monthly') {
-        S.transactions = null;
-        render();
-    }
+    applyStatementPeriod(event.target.querySelector('input'));
 });
 
 document.addEventListener('input', event => {
+    if (event.target.matches('#transactions-filter input')) return applyStatementPeriod(event.target);
     if (!event.target.matches('[data-transaction-search]')) return;
     const term = event.target.value.trim().toLowerCase();
     let visible = false;
@@ -418,6 +434,7 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', e => {
     const field = e.target;
+    if (field.matches('#transactions-filter input')) return applyStatementPeriod(field);
     if (field.dataset.bankPicker) {
         const select = document.getElementById(field.dataset.bankPicker);
         select.disabled = field.value === 'cash';
@@ -450,8 +467,20 @@ document.addEventListener('change', e => {
     if (field.id === 'budgetIn' && field.value !== '' && field.validity.valid) S.budget = Number(field.value);
 });
 
-$('#menu').onclick = () => $('#side').classList.add('open');
-$('#scrim').onclick = () => $('#side').classList.remove('open');
+function setMenuOpen(open) {
+    const side = $('#side');
+    side.classList.toggle('open', open);
+    $('#menu').setAttribute('aria-expanded', String(open));
+    if (open) (side.querySelector('a[aria-current]') ?? side.querySelector('a'))?.focus();
+}
+$('#menu').onclick = () => setMenuOpen(true);
+$('#scrim').onclick = () => setMenuOpen(false);
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && $('#side').classList.contains('open') && !document.querySelector('dialog[open]')) {
+        setMenuOpen(false);
+        $('#menu').focus();
+    }
+});
 $('#bell').onclick = () => { if (workspaceReady) showNotifications(); };
 
 window.addEventListener('hashchange', () => {
