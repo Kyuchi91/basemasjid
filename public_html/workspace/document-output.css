@@ -32,6 +32,11 @@
 .thermal-receipt .receipt-grand-total { font-size: 14px; font-weight: 800; }
 #pdoc.roll-stage, .pdf-stage { display: block; position: fixed; left: -10000px; top: 0; background: #fff; }
 #pdoc.roll-stage { width: var(--receipt-print-width, 72mm); }
+/* Scale before measuring the roll length so long receipts keep their footer on one page. */
+#pdoc.roll-stage:not(.roll-58) > .thermal-receipt {
+    zoom: 95%;
+    font-family: system-ui, "DejaVu Sans", sans-serif;
+}
 #pdoc.roll-stage.roll-58 { --receipt-print-width: 48mm; }
 .roll-58 .thermal-receipt { font: 11px/1.35 ui-monospace, "DejaVu Sans Mono", Consolas, monospace; }
 .roll-58 .receipt-heading h2, .roll-58 .receipt-grand-total { font-size: 12px; }
