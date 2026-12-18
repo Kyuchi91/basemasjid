@@ -7,7 +7,14 @@
 
 @section('content')
     <div class="book-heading no-print">
-        <a class="btn alt" href="{{ route('home') }}#reports?year={{ $year }}">Kembali ke Laporan</a>
+        @if ($transactionsMonth)
+            <nav class="book-actions" aria-label="Tempoh">
+                <a class="btn alt" href="{{ route('transactions', ['month' => $transactionsMonth]) }}">Bulanan</a>
+                <a class="btn" href="{{ route('reports.annual-statement', ['year' => $year, 'from' => 'transactions', 'month' => $transactionsMonth]) }}" aria-current="page">Tahunan</a>
+            </nav>
+        @else
+            <a class="btn alt" href="{{ route('home') }}#reports?year={{ $year }}">Kembali ke Laporan</a>
+        @endif
         <button class="btn" type="button" data-statement-download="{{ $statementPdf['filename'] }}">Muat Turun Semua PDF (A4)</button>
     </div>
     <section class="panel annual-heading">
@@ -16,6 +23,10 @@
             <h1>{{ $statementPdf['title'] }}</h1>
         </div>
         <form class="book-fields no-print" method="get" action="{{ route('reports.annual-statement') }}">
+            @if ($transactionsMonth)
+                <input type="hidden" name="from" value="transactions">
+                <input type="hidden" name="month" value="{{ $transactionsMonth }}">
+            @endif
             <label>Tahun <input type="text" inputmode="numeric" name="year" pattern="[0-9]{4}" maxlength="4" value="{{ $year }}" required></label>
             <button class="btn alt" type="submit">Papar Penyata</button>
         </form>

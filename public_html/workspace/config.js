@@ -4,6 +4,7 @@ const THEMES = { sakura: ['Emerald', '#b69353'], forest: ['Olive', '#c7ce93'], s
 
 const TRANSACTIONS_URL = '/admin/transactions';
 const MONTHLY_STATEMENT_URL = '/admin/reports/monthly-statement';
+const ANNUAL_STATEMENT_URL = '/admin/reports/annual-statement';
 const INCOME_STATEMENT_URL = '/admin/reports/income-statement';
 const EXPENSE_STATEMENT_URL = '/admin/reports/expense-statement';
 const FRIDAY_STATEMENT_URL = '/admin/reports/friday-collections';

@@ -367,7 +367,11 @@ final class AccountingController
             'year' => ['required', 'string', 'regex:/\A(?!0000)[0-9]{4}\z/'],
         ])->validate()['year'];
 
-        return $this->statementPage($request, 'annual-statement', compact('year'), $reports->statement($year));
+        $transactionsMonth = ! $request->expectsJson() && $request->query('from') === 'transactions'
+            ? $this->statementMonth($request)->format('Y-m')
+            : null;
+
+        return $this->statementPage($request, 'annual-statement', compact('year', 'transactionsMonth'), $reports->statement($year));
     }
 
     private function statementPage(Request $request, string $view, array $data, array $pdf): View|JsonResponse

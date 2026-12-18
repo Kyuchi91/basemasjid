@@ -18,7 +18,7 @@ function rctl() {
         ${Object.entries({ d: 'Daily', m: 'Monthly', y: 'Yearly' }).map(([key, label]) =>
             `<button data-rk="${key}" class="${p.k === key ? 'on' : ''}" aria-pressed="${p.k === key}">${label}</button>`).join('')}</div>
         ${daily ? `<input type="date" class="rs" id="report-date" aria-label="Report date" value="${esc(p.v)}" max="${S.today}">` : ddHTML(choices, p.v, 'data-rv')}
-        <a class="btn alt" href="/admin/reports/annual-statement?year=${statementYear}">Annual statements</a>
+        <a class="btn alt" href="${ANNUAL_STATEMENT_URL}?year=${statementYear}">Annual statements</a>
         <a class="btn alt" href="${MONTHLY_STATEMENT_URL}?month=${statementMonth}">Monthly statement</a>
         <a class="btn alt" href="${FRIDAY_STATEMENT_URL}?month=${statementMonth}">Friday collection statement</a>
         <button class="btn" data-act="print" ${S.report?.key === reportBounds().join('') && !S.report.error ? '' : 'disabled'}>Print / Save PDF</button></div>`;
@@ -111,7 +111,14 @@ function transactionsView() {
     const query = transactionParams();
     const month = query.get('month');
     const monthParam = encodeURIComponent(month);
-    const header = `<div class="toolbar"><h1>Transactions</h1></div>
+    const annualParams = new URLSearchParams({ year: month.slice(0, 4), from: 'transactions', month });
+    const header = `<div class="toolbar no-print">
+        <h1>Transactions</h1>
+        <nav class="invoice-actions" aria-label="Period">
+          <a class="btn" href="${esc(transactionHash(month, Number(query.get('page'))))}" aria-current="page">Monthly</a>
+          <a class="btn alt" href="${ANNUAL_STATEMENT_URL}?${esc(annualParams.toString())}">Yearly</a>
+        </nav>
+      </div>
       <section class="panel">
         <form id="transactions-filter" class="toolbar">
           <label>Statement month <input type="month" name="month" value="${esc(month)}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required></label>
