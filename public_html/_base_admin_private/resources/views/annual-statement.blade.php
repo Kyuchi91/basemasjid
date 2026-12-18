@@ -8,10 +8,8 @@
 @section('content')
     <div class="book-heading no-print">
         @if ($transactionsMonth)
-            <nav class="book-actions" aria-label="Tempoh">
-                <a class="btn alt" href="{{ route('transactions', ['month' => $transactionsMonth]) }}">Bulanan</a>
-                <a class="btn" href="{{ route('reports.annual-statement', ['year' => $year, 'from' => 'transactions', 'month' => $transactionsMonth]) }}" aria-current="page">Tahunan</a>
-            </nav>
+            @php($returnToTransactions = http_build_query(['month' => $transactionsMonth, 'page' => request()->integer('page', 1), 'tab' => 'yearly', 'year' => $year]))
+            <a class="btn alt" href="{{ route('home') }}#transactions?{{ $returnToTransactions }}">Kembali ke Transaksi</a>
         @else
             <a class="btn alt" href="{{ route('home') }}#reports?year={{ $year }}">Kembali ke Laporan</a>
         @endif
@@ -26,6 +24,7 @@
             @if ($transactionsMonth)
                 <input type="hidden" name="from" value="transactions">
                 <input type="hidden" name="month" value="{{ $transactionsMonth }}">
+                <input type="hidden" name="page" value="{{ request()->integer('page', 1) }}">
             @endif
             <label>Tahun <input type="text" inputmode="numeric" name="year" pattern="[0-9]{4}" maxlength="4" value="{{ $year }}" required></label>
             <button class="btn alt" type="submit">Papar Penyata</button>
@@ -33,7 +32,7 @@
     </section>
 
     @foreach ($statementPdf['tables'] as $table)
-        <section class="panel annual-report">
+        <section class="panel annual-report" @if ($loop->first || $table['group'] !== 'summary') id="annual-{{ $table['group'] }}" @endif>
             <div class="book-heading">
                 <h2>{{ $table['title'] }}</h2>
                 @if ($loop->first || $table['group'] !== 'summary')

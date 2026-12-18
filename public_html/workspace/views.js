@@ -107,33 +107,86 @@ function treasuryList(expense) {
         <p class="sub" id="transaction-empty" ${list.length ? 'hidden' : ''}>${empty}</p></section>`;
 }
 
-function transactionsView() {
-    const query = transactionParams();
-    const month = query.get('month');
-    const monthParam = encodeURIComponent(month);
-    const annualParams = new URLSearchParams({ year: month.slice(0, 4), from: 'transactions', month });
-    const header = `<div class="toolbar no-print">
-        <h1>Transactions</h1>
-        <nav class="invoice-actions" aria-label="Period">
-          <a class="btn" href="${esc(transactionHash(month, Number(query.get('page'))))}" aria-current="page">Monthly</a>
-          <a class="btn alt" href="${ANNUAL_STATEMENT_URL}?${esc(annualParams.toString())}">Yearly</a>
-        </nav>
-      </div>
-      <section class="panel">
+function transactionStatements(filters) {
+    const { month, tab, year } = filters;
+    const yearly = tab === 'yearly';
+    const period = year || month.slice(0, 4);
+    const monthParam = '?month=' + encodeURIComponent(month);
+    const annualUrl = ANNUAL_STATEMENT_URL + '?year=' + encodeURIComponent(period);
+    const annualView = annualUrl + '&' + new URLSearchParams({ from: 'transactions', month, page: filters.page });
+    const reports = yearly ? [
+        ['Full annual statement', annualView, annualUrl],
+        ['Cash flow summary', annualView + '#annual-summary', annualUrl, 'summary'],
+        ['Annual income statement', annualView + '#annual-income', annualUrl, 'income'],
+        ['Annual expense statement', annualView + '#annual-expense', annualUrl, 'expense'],
+        ['Annual Friday collections', annualView + '#annual-friday', annualUrl, 'friday'],
+    ] : [
+        ['Monthly statement', MONTHLY_STATEMENT_URL + monthParam],
+        ['Income statement', INCOME_STATEMENT_URL + monthParam],
+        ['Expense statement', EXPENSE_STATEMENT_URL + monthParam],
+        ['Friday collection statement', FRIDAY_STATEMENT_URL + monthParam],
+    ];
+
+    return `<section class="panel transaction-statements no-print" data-statement-result>
         <form id="transactions-filter" class="toolbar">
-          <label>Statement month <input type="month" name="month" value="${esc(month)}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required></label>
-          <button class="btn alt" type="submit">Show transactions</button>
+          ${yearly
+              ? `<label>Statement year <input type="text" name="year" inputmode="numeric" value="${esc(period)}" pattern="(?!0000)[0-9]{4}" maxlength="4" required></label>`
+              : `<label>Statement month <input type="month" name="month" value="${esc(month)}" placeholder="YYYY-MM" pattern="[0-9]{4}-[0-9]{2}" required></label>`}
+          <button class="btn alt" type="submit">${yearly ? 'Show statements' : 'Show transactions'}</button>
         </form>
-        <div class="invoice-actions">
-          <a class="btn" href="${MONTHLY_STATEMENT_URL}?month=${monthParam}">Monthly statement</a>
-          <a class="btn alt" href="${INCOME_STATEMENT_URL}?month=${monthParam}">Income statement</a>
-          <a class="btn alt" href="${EXPENSE_STATEMENT_URL}?month=${monthParam}">Expense statement</a>
-          <a class="btn alt" href="${FRIDAY_STATEMENT_URL}?month=${monthParam}">Friday collection statement</a>
-        </div>
+        <ul class="transaction-statement-list">
+          ${reports.map(([label, viewUrl, pdfUrl = viewUrl, group]) => `<li>
+            <strong>${label}</strong>
+            <div class="transaction-statement-actions">
+              <a class="btn alt sm" href="${esc(viewUrl)}" aria-label="${esc(t('View') + ' · ' + t(label))}">View</a>
+              <button type="button" class="btn sm" data-statement-download data-statement-url="${esc(pdfUrl)}"
+                ${group ? `data-annual-group="${group}"` : ''} aria-label="${esc(t('Download PDF') + ' · ' + t(label))}">Download PDF</button>
+            </div>
+          </li>`).join('')}
+        </ul>
+        <p data-statement-status role="status"></p>
       </section>`;
-    const state = S.transactions?.query === query.toString() ? S.transactions : null;
-    if (state?.error) return header + `<p role="alert">${esc(state.error)}</p><button class="btn alt" type="button" data-act="retry-transactions">Retry</button>`;
-    if (!state?.result) return header + '<p role="status">Loading transactions…</p>';
+}
+
+function transactionsView() {
+    return `<div class="toolbar no-print"><h1>Transactions</h1></div>
+        <div class="seg transaction-periods no-print" role="tablist" aria-label="Period">
+          <button type="button" id="transactions-monthly" role="tab" data-transaction-tab="monthly" aria-controls="transactions-panel">Monthly</button>
+          <button type="button" id="transactions-yearly" role="tab" data-transaction-tab="yearly" aria-controls="transactions-panel">Yearly</button>
+        </div>
+        <div id="transactions-panel" role="tabpanel" tabindex="0">
+          <div id="transactions-statements"></div>
+          <div id="transactions-list"></div>
+        </div>`;
+}
+
+function updateTransactionsView() {
+    const filters = transactionFilters();
+    const panel = $('#transactions-panel');
+    const selected = $('#transactions-' + filters.tab);
+    const activeTab = document.activeElement?.matches('[data-transaction-tab]');
+    for (const tab of document.querySelectorAll('[data-transaction-tab]')) {
+        const active = tab === selected;
+        tab.classList.toggle('on', active);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+    }
+    if (activeTab && document.activeElement !== selected) selected.focus();
+    panel.setAttribute('aria-labelledby', selected.id);
+    const statements = $('#transactions-statements');
+    const statementKey = [filters.tab, filters.month, filters.page, filters.year, LANG].join('/');
+    if (statements.dataset.period !== statementKey) {
+        statements.innerHTML = transactionStatements(filters);
+        statements.dataset.period = statementKey;
+    }
+    $('#transactions-list').innerHTML = filters.tab === 'monthly' ? monthlyTransactionsView(filters) : '';
+}
+
+function monthlyTransactionsView(filters) {
+    const query = monthlyTransactionQuery(filters);
+    const state = S.transactions?.query === query ? S.transactions : null;
+    if (state?.error) return `<p role="alert">${esc(state.error)}</p><button class="btn alt" type="button" data-act="retry-transactions">Retry</button>`;
+    if (!state?.result) return '<p role="status">Loading transactions…</p>';
     const { rows, page, hasMore } = state.result;
     const amount = sen => sen ? money(sen / 100) : '—';
     const table = rows.length
@@ -144,11 +197,11 @@ function transactionsView() {
         : '<p class="sub">No transactions for this month.</p>';
     const pager = page > 1 || hasMore
         ? `<nav class="transaction-page-links" aria-label="Transaction pages">
-            ${page > 1 ? `<a class="btn alt sm" href="${esc(transactionHash(month, page - 1))}">Previous</a>` : ''}
-            ${hasMore ? `<a class="btn alt sm" href="${esc(transactionHash(month, page + 1))}">Next</a>` : ''}
+            ${page > 1 ? `<a class="btn alt sm" href="${esc(transactionHash({ ...filters, page: page - 1 }))}">Previous</a>` : ''}
+            ${hasMore ? `<a class="btn alt sm" href="${esc(transactionHash({ ...filters, page: page + 1 }))}">Next</a>` : ''}
           </nav>`
         : '';
-    return header + `<section class="panel">${table}${pager}</section>`;
+    return `<section class="panel">${table}${pager}</section>`;
 }
 
 function commitmentsView() {
@@ -330,7 +383,8 @@ function render() {
     }
     $('#crumb').textContent = document.querySelector(`#nav [data-nav="${navPage}"]`)?.dataset.label ?? 'Overview';
     const view = mobile && Object.hasOwn(mobileViews, v) ? mobileViews[v] : V[v];
-    $('#view').innerHTML = view();
+    if (v !== 'transactions' || !$('#transactions-panel')) $('#view').innerHTML = view();
+    if (v === 'transactions') updateTransactionsView();
     $('.site-credit').classList.toggle('no-print', v !== 'reports');
     chart();
     if (v === 'reports') loadReport();

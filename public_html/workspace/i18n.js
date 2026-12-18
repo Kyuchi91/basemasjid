@@ -228,3 +228,14 @@ Object.assign(MS, {
 });
 
 MS['Annual statements'] = 'Penyata Tahunan';
+
+Object.assign(MS, {
+    'Statement year': 'Tahun penyata',
+    'Show statements': 'Papar penyata',
+    'Download PDF': 'Muat turun PDF',
+    'Full annual statement': 'Penyata Tahunan Lengkap',
+    'Cash flow summary': 'Ringkasan Aliran Tunai',
+    'Annual income statement': 'Penyata Pendapatan Tahunan',
+    'Annual expense statement': 'Penyata Perbelanjaan Tahunan',
+    'Annual Friday collections': 'Penyata Kutipan Jumaat Tahunan',
+});

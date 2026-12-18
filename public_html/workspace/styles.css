@@ -427,3 +427,15 @@ dialog .quick-sale-total{padding:10px 0 8px;margin-bottom:14px;border-bottom:2px
 .workspace-launcher .launcher-icon[data-icon=receipt],.workspace-launcher .launcher-icon[data-icon=voucher]{background:var(--accent);color:var(--ink)}
 
 .transaction-page-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+.transaction-periods { width: fit-content; margin-bottom: 14px; }
+.transaction-periods button:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; }
+.transaction-statements { margin-bottom: 14px; }
+.transaction-statement-list { list-style: none; margin: 0; padding: 0; }
+.transaction-statement-list li {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--grid);
+}
+.transaction-statement-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.transaction-statement-actions .btn { min-height: 40px; }
+.transaction-statements [data-statement-status]:empty { display: none; }

@@ -297,6 +297,14 @@ document.addEventListener('click', e => {
     if (d.dclose !== undefined) return $('#ddlg').close();
     if (d.l) { setLang(d.l); return; }
     if (!workspaceReady || button.disabled) return;
+    if (d.transactionTab) {
+        const filters = transactionFilters();
+        if (d.transactionTab !== filters.tab) {
+            button.focus();
+            location.hash = transactionHash({ ...filters, tab: d.transactionTab });
+        }
+        return;
+    }
     if (d.formList) {
         $('#dlg').close();
         location.hash = d.formList;
@@ -373,15 +381,26 @@ document.addEventListener('click', e => {
     }
 });
 
+document.addEventListener('keydown', event => {
+    const tab = event.target.closest('[data-transaction-tab]');
+    if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const target = event.key === 'Home' ? 'monthly' : event.key === 'End' ? 'yearly'
+        : tab.dataset.transactionTab === 'monthly' ? 'yearly' : 'monthly';
+    $('#transactions-' + target).click();
+});
+
 document.addEventListener('submit', event => {
     if (event.target.id !== 'transactions-filter') return;
     event.preventDefault();
-    const next = transactionHash(event.target.elements.month.value);
-    if (next === location.hash) {
+    const filters = transactionFilters();
+    const { month, year } = event.target.elements;
+    const next = transactionHash(year ? { ...filters, year: year.value } : { ...filters, month: month.value, page: 1 });
+    if (next !== location.hash) {
+        location.hash = next;
+    } else if (filters.tab === 'monthly') {
         S.transactions = null;
         render();
-    } else {
-        location.hash = next;
     }
 });
 

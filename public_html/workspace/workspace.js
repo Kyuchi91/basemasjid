@@ -166,21 +166,33 @@ async function loadReport() {
 }
 
 
-function transactionParams() {
+function transactionFilters() {
     const query = new URLSearchParams(location.hash.split('?')[1] ?? '');
     const selected = query.get('month') ?? '';
-    const month = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(selected) ? selected : S.today.slice(0, 7);
-    const requested = Number(query.get('page'));
-    const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
-    return new URLSearchParams({ month, page: String(page) });
+    const month = /^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/.test(selected) ? selected : S.today.slice(0, 7);
+    const requestedPage = Number(query.get('page'));
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const tab = query.get('tab') === 'yearly' ? 'yearly' : 'monthly';
+    const selectedYear = query.get('year') ?? '';
+    const year = /^(?!0000)\d{4}$/.test(selectedYear) ? selectedYear : '';
+    return { month, page, tab, year };
 }
 
-function transactionHash(month, page = 1) {
-    return '#transactions?' + new URLSearchParams({ month, page: String(page) });
+function monthlyTransactionQuery({ month, page }) {
+    return new URLSearchParams({ month, page }).toString();
+}
+
+function transactionHash({ month, page, tab, year }) {
+    const query = new URLSearchParams(monthlyTransactionQuery({ month, page }));
+    if (tab === 'yearly') query.set('tab', tab);
+    if (year) query.set('year', year);
+    return '#transactions?' + query;
 }
 
 async function loadTransactions() {
-    const query = transactionParams().toString();
+    const filters = transactionFilters();
+    if (filters.tab !== 'monthly') return;
+    const query = monthlyTransactionQuery(filters);
     if (S.transactions?.query === query) return;
     const record = { query };
     S.transactions = record;
@@ -189,5 +201,7 @@ async function loadTransactions() {
     } catch (error) {
         record.error = error.message;
     }
-    if (S.transactions === record && location.hash.slice(1).split('?')[0] === 'transactions') render();
+    const current = transactionFilters();
+    if (S.transactions === record && location.hash.slice(1).split('?')[0] === 'transactions'
+        && current.tab === 'monthly' && monthlyTransactionQuery(current) === query) render();
 }
