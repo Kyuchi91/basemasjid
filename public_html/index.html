@@ -3,56 +3,104 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Base Masjid</title>
+    <meta name="theme-color" content="#fcfaf3">
+    <title>Base Masjid · Pengurusan Kewangan Masjid dan Surau</title>
+    <meta name="description" content="Urus kutipan Jumaat, resit, baucar bayaran serta penyata bulanan dan tahunan untuk masjid dan surau dengan Base Masjid.">
     <link rel="manifest" href="/app.webmanifest">
-    <link rel="icon" type="image/png" sizes="192x192" href="/art/mosque-launcher-192.png">
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            min-height: 100vh;
-            margin: 0;
-            padding: 24px;
-            display: grid;
-            grid-template-rows: 1fr auto;
-            gap: 24px;
-            place-items: center;
-            background: #eaf2e9;
-            color: #183e33;
-            font: 16px/1.5 system-ui, sans-serif;
-        }
-        main {
-            width: min(100%, 440px);
-            padding: clamp(28px, 8vw, 48px);
-            border: 2px solid #1d5143;
-            border-radius: 4px;
-            box-shadow: 5px 5px 0 #1d5143;
-            background: #fbfaf2;
-            text-align: center;
-        }
-        img { image-rendering: pixelated; }
-        h1 { margin: 12px 0 24px; line-height: 1.15; }
-        main a {
-            display: inline-block;
-            border: 2px solid #1d5143;
-            border-radius: 4px;
-            padding: 10px 20px;
-            background: #d7b77c;
-            color: inherit;
-            font-weight: 700;
-            text-decoration: none;
-        }
-        footer { text-align: center; font-size: 14px; }
-        footer a { color: inherit; font-weight: 700; }
-        a:focus-visible { outline: 2px solid #1d5143; outline-offset: 4px; }
-    </style>
+    <link rel="icon" type="image/png" sizes="16x16" href="/art/ubudiah-16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/art/ubudiah-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/art/ubudiah-apple.png">
+    <link rel="stylesheet" href="/landing.css?v=ubudiah-1">
 </head>
 <body>
-    <main>
-        <img src="/art/mosque.png" width="72" height="72" alt="">
-        <h1>Base Masjid</h1>
-        <a href="/admin/login">Log masuk</a>
-        <p><a style="background:transparent" href="/admin/register">Daftar akaun</a></p>
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+        <symbol id="star" viewBox="0 0 24 24"><path d="m12 1 3.2 3.1h4.7v4.7L23 12l-3.1 3.2v4.7h-4.7L12 23l-3.2-3.1H4.1v-4.7L1 12l3.1-3.2V4.1h4.7Z"/><path d="m12 7 2 3 3 2-3 2-2 3-2-3-3-2 3-2Z" fill="currentColor"/></symbol>
+    </svg>
+    <a class="skip" href="#utama">Langkau ke kandungan</a>
+    <header class="wrap top">
+        <a class="brand" href="/"><img src="/art/mosque.png?v=ubudiah-1" width="42" height="42" alt="">Base Masjid</a>
+        <nav aria-label="Menu utama">
+            <a href="#ciri">Ciri utama</a>
+            <a href="#daftar">Cara daftar</a>
+            <a href="#soalan">Soalan lazim</a>
+        </nav>
+        <div class="actions">
+            <a class="sign-in" href="/login">Log masuk</a>
+            <a class="button" href="/admin/register">Daftar akaun <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+    </header>
+
+    <main id="utama">
+        <section class="wrap hero" aria-labelledby="headline">
+            <div class="intro">
+                <p class="eyebrow"><svg aria-hidden="true"><use href="#star"/></svg> Untuk masjid &amp; surau</p>
+                <h1 id="headline">Kewangan masjid,<br><em>lebih teratur.</em></h1>
+                <p class="lead">Rekod kutipan Jumaat, keluarkan resit dan baucar, serta sediakan penyata bulanan dan tahunan di satu tempat.</p>
+                <div class="actions">
+                    <a class="button" href="/admin/register">Daftar akaun <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+                    <a class="button secondary" href="/login">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg> Log masuk
+                    </a>
+                </div>
+                <p class="hint">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 14.5A6.6 6.6 0 1 0 9.5 9L2 16.5V21h4v-3h3v-2Z"/><circle cx="16.5" cy="7.5" r="1"/></svg>
+                    Pendaftaran memerlukan kunci pengaktifan.
+                </p>
+            </div>
+            <figure class="scene">
+                <div class="print-frame">
+                    <img src="/art/masjid-ubudiah.webp" width="1160" height="928" alt="Ilustrasi Masjid Ubudiah dengan kubah emas dan empat menara di celah pepohon" fetchpriority="high">
+                </div>
+                <figcaption>Masjid Ubudiah <svg aria-hidden="true"><use href="#star"/></svg> Kuala Kangsar, Perak</figcaption>
+            </figure>
+        </section>
+
+        <section class="features" id="ciri" aria-label="Ciri utama">
+            <div class="wrap feature-grid">
+                <article>
+                    <svg aria-hidden="true" viewBox="0 0 36 36"><rect x="3" y="6" width="30" height="26" rx="4"/><path d="M3 14h30M10 3v6m16-6v6M10 20h2m5 0h2m-9 6h2m5 0h2"/><path fill="currentColor" stroke-width="1" d="m26 18 1.4 3.2L31 22l-2.8 2.4.8 3.6-3-1.8-3 1.8.8-3.6L21 22l3.6-.8Z"/></svg>
+                    <div><h2>Kutipan Jumaat</h2><p>Semak kutipan setiap minggu dan jumlah bulanan.</p></div>
+                </article>
+                <article>
+                    <svg aria-hidden="true" viewBox="0 0 36 36"><path d="M5 33V3l4 3 4-3 4 3 4-3 4 3 4-3v15M5 33l4-3 4 3 4-3 2 1M11 13h12m-12 6h6m-6 5h4"/><circle cx="26" cy="26" r="7.5"/><path d="m22.6 26 2.5 2.4 4.3-4.9"/></svg>
+                    <div><h2>Resit &amp; baucar</h2><p>Cetak resit sumbangan dan baucar bayaran terus daripada rekod transaksi.</p></div>
+                </article>
+                <article>
+                    <svg aria-hidden="true" viewBox="0 0 36 36"><path d="M6 6a3 3 0 0 1 3-3h13l8 8v19a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3ZM21 3v9h9M12 25v-4m6 4v-9m6 9v-6"/></svg>
+                    <div><h2>Penyata kewangan</h2><p>Muat turun penyata bulanan dan tahunan dalam format PDF untuk mesyuarat.</p></div>
+                </article>
+            </div>
+        </section>
+
+        <section class="wrap block" id="daftar">
+            <div class="section-title">
+                <p class="eyebrow"><svg aria-hidden="true"><use href="#star"/></svg> Cara daftar</p>
+                <h2>Tiga langkah untuk bermula</h2>
+            </div>
+            <ol class="steps">
+                <li><h3>Dapatkan kunci</h3><p>Hubungi <a href="https://www.temankomputer.my">Teman Komputer</a> untuk mendapatkan kunci pengaktifan sekali guna.</p></li>
+                <li><h3>Sahkan e-mel</h3><p>Pilih <a href="/admin/register">Daftar akaun</a> dan masukkan kunci bersama e-mel yang didaftarkan untuknya. Semak peti masuk untuk kod enam digit.</p></li>
+                <li><h3>Lengkapkan profil</h3><p>Masukkan kod, isikan butiran yang diminta dan tetapkan kata laluan. Akaun anda kini sedia digunakan.</p></li>
+            </ol>
+        </section>
+
+        <section class="wrap block faq" id="soalan">
+            <div class="section-title">
+                <p class="eyebrow"><svg aria-hidden="true"><use href="#star"/></svg> Bantuan</p>
+                <h2>Soalan lazim</h2>
+            </div>
+            <div>
+                <details><summary>Bolehkah saya log masuk dengan nombor telefon?</summary><p>Ya. Gunakan nombor telefon atau e-mel yang didaftarkan bersama kata laluan anda. Jika terlupa, <a href="/admin/forgot-password">tetapkan semula kata laluan</a> melalui e-mel.</p></details>
+                <details><summary>Mengapa saya belum menerima kod pengesahan?</summary><p>Semak alamat e-mel dan folder spam. Kod sah selama 10 minit. Jika kod tamat tempoh, <a href="/admin/register">mulakan semula pendaftaran</a> dengan kunci yang belum digunakan.</p></details>
+                <details><summary>Bolehkah dua orang mengurus masjid yang sama?</summary><p>Ya. Minta kunci jemputan untuk menyertai masjid sedia ada. Setiap orang menggunakan akaun sendiri dan boleh mengurus rekod masjid tersebut.</p></details>
+                <details><summary>Siapa yang boleh melihat rekod masjid saya?</summary><p>Setiap masjid mempunyai pangkalan data berasingan. Pengguna masjid lain tidak boleh membuka rekod masjid anda melalui akaun mereka.</p></details>
+            </div>
+        </section>
     </main>
-    <footer lang="ms">Untuk hari kerja yang sibuk, hasil usaha <a href="https://www.temankomputer.my">Teman Komputer</a>.</footer>
+    <footer class="wrap">
+        <a class="brand" href="/"><img src="/art/mosque.png?v=ubudiah-1" alt="" width="33" height="33">Base Masjid</a>
+        <span>Dibangunkan oleh <a href="https://www.temankomputer.my">Teman Komputer</a></span>
+    </footer>
 </body>
 </html>
