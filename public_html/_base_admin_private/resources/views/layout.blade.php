@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="manifest" href="/app.webmanifest">
-    <link rel="icon" type="image/png" sizes="192x192" href="/art/mosque-launcher-192.png">
+    @include('app-icons')
     <title>@yield('title') · {{ $branding['company'] ?? config('app.name') }}</title>
     <link rel="stylesheet" href="{{ asset('base.css') }}?v={{ config('app.asset_revision') }}">
     <link rel="stylesheet" href="{{ asset('app.css') }}?v={{ config('app.asset_revision') }}">

@@ -3,6 +3,7 @@ DirectoryIndex index.html index.php
 
 AddType application/manifest+json .webmanifest
 AddType image/svg+xml .svg
+AddType image/x-icon .ico
 
 RewriteEngine On
 
@@ -16,6 +17,7 @@ RewriteRule (^|/)\. - [F,L]
 
 # Serve only this release's public entry point and asset types.
 RewriteRule ^app\.webmanifest$ - [L]
+RewriteRule ^favicon\.ico$ - [L]
 RewriteRule ^(?:index\.html|index\.php|app\.js|app\.css|base\.css)$ - [L]
 RewriteRule ^workspace/(?:app|assistant|calc|config|document-output|docs|forms|i18n|images|state|utils|views|workspace|stall-pos)\.js$ - [L]
 RewriteRule ^workspace/(?:assistant|styles|document-output|stall-pos)\.css$ - [L]

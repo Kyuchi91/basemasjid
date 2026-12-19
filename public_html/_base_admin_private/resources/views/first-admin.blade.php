@@ -2,7 +2,7 @@
 @section('title', 'Create administrator')
 @section('content')
     <section class="panel">
-        <img src="{{ asset('art/castle.png') }}" alt="" width="62" height="62">
+        <img src="{{ asset('art/mosque.png') }}" alt="" width="62" height="62">
         <h1>Create your admin account</h1>
         <form method="post" action="{{ route('setup.store') }}" class="book-form">
             @csrf

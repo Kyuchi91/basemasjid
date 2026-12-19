@@ -27,7 +27,7 @@
 })();
 </script>
 <link rel="manifest" href="/app.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="/art/mosque-launcher-192.png">
+@include('app-icons')
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="invoice-url" content="{{ route('invoices.issue') }}">
 <meta name="workspace-url" content="{{ route('workspace.data') }}">
